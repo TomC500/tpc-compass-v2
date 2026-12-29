@@ -1,0 +1,651 @@
+{
+  "mode": "auto",
+  "as_of": "2026-12-29",
+  "updated_at": "2026-12-29T23:23:18Z",
+  "notes": "Auto-screened via 63d realized volatility + beta vs SPY.",
+  "pool_screened": 107,
+  "high_heat": [
+    {
+      "ticker": "MRVL",
+      "vol63": 98.8,
+      "beta63": 3.45,
+      "ret21": 13.58,
+      "ret42": -36.57,
+      "heat_score": 2.282
+    },
+    {
+      "ticker": "DELL",
+      "vol63": 98.2,
+      "beta63": 3.33,
+      "ret21": 12.69,
+      "ret42": -27.67,
+      "heat_score": 2.214
+    },
+    {
+      "ticker": "AMD",
+      "vol63": 95.0,
+      "beta63": 3.3,
+      "ret21": 12.35,
+      "ret42": -17.55,
+      "heat_score": 2.134
+    },
+    {
+      "ticker": "ARM",
+      "vol63": 92.6,
+      "beta63": 3.31,
+      "ret21": 4.8,
+      "ret42": -23.79,
+      "heat_score": 2.089
+    },
+    {
+      "ticker": "MU",
+      "vol63": 96.3,
+      "beta63": 3.14,
+      "ret21": 10.13,
+      "ret42": -27.54,
+      "heat_score": 2.086
+    },
+    {
+      "ticker": "INTC",
+      "vol63": 95.7,
+      "beta63": 3.02,
+      "ret21": 0.17,
+      "ret42": -39.81,
+      "heat_score": 2.017
+    },
+    {
+      "ticker": "NVDA",
+      "vol63": 87.9,
+      "beta63": 3.13,
+      "ret21": -6.75,
+      "ret42": -34.84,
+      "heat_score": 1.908
+    },
+    {
+      "ticker": "LRCX",
+      "vol63": 83.5,
+      "beta63": 2.99,
+      "ret21": -5.8,
+      "ret42": -28.49,
+      "heat_score": 1.752
+    },
+    {
+      "ticker": "VRT",
+      "vol63": 87.8,
+      "beta63": 2.76,
+      "ret21": 2.65,
+      "ret42": -24.45,
+      "heat_score": 1.733
+    },
+    {
+      "ticker": "SMCI",
+      "vol63": 85.2,
+      "beta63": 2.64,
+      "ret21": 10.86,
+      "ret42": -26.45,
+      "heat_score": 1.623
+    },
+    {
+      "ticker": "AMAT",
+      "vol63": 78.1,
+      "beta63": 2.91,
+      "ret21": -7.45,
+      "ret42": -28.25,
+      "heat_score": 1.603
+    },
+    {
+      "ticker": "KLAC",
+      "vol63": 77.3,
+      "beta63": 2.73,
+      "ret21": -1.02,
+      "ret42": -12.05,
+      "heat_score": 1.503
+    },
+    {
+      "ticker": "MSTR",
+      "vol63": 84.9,
+      "beta63": 2.38,
+      "ret21": -23.29,
+      "ret42": -56.87,
+      "heat_score": 1.496
+    },
+    {
+      "ticker": "ANET",
+      "vol63": 70.2,
+      "beta63": 2.53,
+      "ret21": 33.19,
+      "ret42": 24.64,
+      "heat_score": 1.263
+    },
+    {
+      "ticker": "ON",
+      "vol63": 69.3,
+      "beta63": 2.49,
+      "ret21": 1.98,
+      "ret42": -10.68,
+      "heat_score": 1.226
+    },
+    {
+      "ticker": "NET",
+      "vol63": 80.0,
+      "beta63": 1.82,
+      "ret21": 33.95,
+      "ret42": 24.73,
+      "heat_score": 1.133
+    },
+    {
+      "ticker": "HOOD",
+      "vol63": 66.0,
+      "beta63": 2.43,
+      "ret21": 6.11,
+      "ret42": -21.17,
+      "heat_score": 1.13
+    },
+    {
+      "ticker": "ORCL",
+      "vol63": 71.9,
+      "beta63": 2.15,
+      "ret21": 7.59,
+      "ret42": -20.26,
+      "heat_score": 1.12
+    },
+    {
+      "ticker": "COIN",
+      "vol63": 69.9,
+      "beta63": 2.04,
+      "ret21": -9.94,
+      "ret42": -40.61,
+      "heat_score": 1.027
+    },
+    {
+      "ticker": "SNAP",
+      "vol63": 68.2,
+      "beta63": 2.11,
+      "ret21": 7.51,
+      "ret42": -6.38,
+      "heat_score": 1.025
+    },
+    {
+      "ticker": "ZS",
+      "vol63": 73.4,
+      "beta63": 1.87,
+      "ret21": 22.64,
+      "ret42": 14.82,
+      "heat_score": 1.02
+    },
+    {
+      "ticker": "TSM",
+      "vol63": 61.1,
+      "beta63": 2.4,
+      "ret21": -2.74,
+      "ret42": -21.81,
+      "heat_score": 1.015
+    },
+    {
+      "ticker": "DDOG",
+      "vol63": 75.2,
+      "beta63": 1.69,
+      "ret21": 17.67,
+      "ret42": -29.95,
+      "heat_score": 0.973
+    },
+    {
+      "ticker": "MDB",
+      "vol63": 69.1,
+      "beta63": 1.73,
+      "ret21": -12.64,
+      "ret42": -28.92,
+      "heat_score": 0.866
+    },
+    {
+      "ticker": "AVGO",
+      "vol63": 62.9,
+      "beta63": 1.95,
+      "ret21": 27.65,
+      "ret42": 13.33,
+      "heat_score": 0.841
+    },
+    {
+      "ticker": "QCOM",
+      "vol63": 59.1,
+      "beta63": 2.1,
+      "ret21": -8.53,
+      "ret42": -10.38,
+      "heat_score": 0.833
+    },
+    {
+      "ticker": "RBLX",
+      "vol63": 68.9,
+      "beta63": 1.49,
+      "ret21": 37.64,
+      "ret42": 48.24,
+      "heat_score": 0.75
+    },
+    {
+      "ticker": "VST",
+      "vol63": 67.6,
+      "beta63": 1.54,
+      "ret21": 19.88,
+      "ret42": 3.03,
+      "heat_score": 0.746
+    },
+    {
+      "ticker": "PLTR",
+      "vol63": 55.9,
+      "beta63": 2.05,
+      "ret21": 21.12,
+      "ret42": 5.95,
+      "heat_score": 0.744
+    },
+    {
+      "ticker": "APP",
+      "vol63": 91.0,
+      "beta63": 0.46,
+      "ret21": 23.73,
+      "ret42": 90.0,
+      "heat_score": 0.723
+    },
+    {
+      "ticker": "TSLA",
+      "vol63": 55.6,
+      "beta63": 1.82,
+      "ret21": -3.94,
+      "ret42": -4.94,
+      "heat_score": 0.63
+    },
+    {
+      "ticker": "CEG",
+      "vol63": 60.3,
+      "beta63": 1.48,
+      "ret21": 17.1,
+      "ret42": 8.2,
+      "heat_score": 0.568
+    },
+    {
+      "ticker": "PANW",
+      "vol63": 64.4,
+      "beta63": 1.29,
+      "ret21": 38.43,
+      "ret42": 28.7,
+      "heat_score": 0.563
+    },
+    {
+      "ticker": "NOW",
+      "vol63": 68.2,
+      "beta63": 1.05,
+      "ret21": -13.52,
+      "ret42": -46.55,
+      "heat_score": 0.529
+    },
+    {
+      "ticker": "SHOP",
+      "vol63": 57.1,
+      "beta63": 1.47,
+      "ret21": 25.04,
+      "ret42": 5.39,
+      "heat_score": 0.497
+    },
+    {
+      "ticker": "SNOW",
+      "vol63": 55.8,
+      "beta63": 1.5,
+      "ret21": 9.89,
+      "ret42": -10.68,
+      "heat_score": 0.484
+    },
+    {
+      "ticker": "CRWD",
+      "vol63": 66.1,
+      "beta63": 1.0,
+      "ret21": 21.15,
+      "ret42": -1.32,
+      "heat_score": 0.463
+    },
+    {
+      "ticker": "U",
+      "vol63": 64.9,
+      "beta63": 0.75,
+      "ret21": 6.48,
+      "ret42": 35.59,
+      "heat_score": 0.321
+    },
+    {
+      "ticker": "DASH",
+      "vol63": 50.2,
+      "beta63": 1.16,
+      "ret21": 3.88,
+      "ret42": 2.91,
+      "heat_score": 0.21
+    },
+    {
+      "ticker": "PINS",
+      "vol63": 50.9,
+      "beta63": 1.07,
+      "ret21": -2.31,
+      "ret42": -5.11,
+      "heat_score": 0.182
+    }
+  ],
+  "defensive": [
+    {
+      "ticker": "KO",
+      "vol63": 17.5,
+      "beta63": -0.13,
+      "ret21": -2.23,
+      "ret42": 3.81,
+      "heat_score": -1.067
+    },
+    {
+      "ticker": "DUK",
+      "vol63": 16.8,
+      "beta63": -0.09,
+      "ret21": -2.27,
+      "ret42": 5.21,
+      "heat_score": -1.063
+    },
+    {
+      "ticker": "ED",
+      "vol63": 19.0,
+      "beta63": -0.13,
+      "ret21": -1.91,
+      "ret42": 4.04,
+      "heat_score": -1.036
+    },
+    {
+      "ticker": "SO",
+      "vol63": 17.0,
+      "beta63": -0.03,
+      "ret21": -1.0,
+      "ret42": 3.65,
+      "heat_score": -1.031
+    },
+    {
+      "ticker": "RSG",
+      "vol63": 20.2,
+      "beta63": -0.13,
+      "ret21": -0.56,
+      "ret42": 7.9,
+      "heat_score": -1.012
+    },
+    {
+      "ticker": "WEC",
+      "vol63": 18.1,
+      "beta63": 0.01,
+      "ret21": -1.23,
+      "ret42": 7.3,
+      "heat_score": -0.989
+    },
+    {
+      "ticker": "EXC",
+      "vol63": 18.0,
+      "beta63": 0.03,
+      "ret21": -4.53,
+      "ret42": -0.5,
+      "heat_score": -0.982
+    },
+    {
+      "ticker": "COST",
+      "vol63": 19.6,
+      "beta63": -0.03,
+      "ret21": -3.73,
+      "ret42": 10.72,
+      "heat_score": -0.977
+    },
+    {
+      "ticker": "PG",
+      "vol63": 20.2,
+      "beta63": -0.01,
+      "ret21": 1.42,
+      "ret42": 10.77,
+      "heat_score": -0.955
+    },
+    {
+      "ticker": "WM",
+      "vol63": 21.9,
+      "beta63": -0.08,
+      "ret21": -0.86,
+      "ret42": 8.54,
+      "heat_score": -0.953
+    },
+    {
+      "ticker": "BRK-B",
+      "vol63": 15.6,
+      "beta63": 0.24,
+      "ret21": 1.74,
+      "ret42": 9.35,
+      "heat_score": -0.933
+    },
+    {
+      "ticker": "CL",
+      "vol63": 23.0,
+      "beta63": -0.08,
+      "ret21": -3.97,
+      "ret42": 4.48,
+      "heat_score": -0.93
+    },
+    {
+      "ticker": "XEL",
+      "vol63": 17.3,
+      "beta63": 0.18,
+      "ret21": -1.41,
+      "ret42": 4.07,
+      "heat_score": -0.926
+    },
+    {
+      "ticker": "MDLZ",
+      "vol63": 22.0,
+      "beta63": -0.0,
+      "ret21": -4.97,
+      "ret42": 4.09,
+      "heat_score": -0.914
+    },
+    {
+      "ticker": "PEP",
+      "vol63": 24.4,
+      "beta63": -0.05,
+      "ret21": -0.85,
+      "ret42": 8.1,
+      "heat_score": -0.888
+    },
+    {
+      "ticker": "HSY",
+      "vol63": 29.6,
+      "beta63": -0.28,
+      "ret21": -2.06,
+      "ret42": 10.22,
+      "heat_score": -0.888
+    },
+    {
+      "ticker": "WMT",
+      "vol63": 22.0,
+      "beta63": 0.08,
+      "ret21": -6.21,
+      "ret42": 5.13,
+      "heat_score": -0.876
+    },
+    {
+      "ticker": "ABBV",
+      "vol63": 21.1,
+      "beta63": 0.13,
+      "ret21": 1.08,
+      "ret42": 3.16,
+      "heat_score": -0.871
+    },
+    {
+      "ticker": "SJM",
+      "vol63": 27.0,
+      "beta63": -0.13,
+      "ret21": 2.69,
+      "ret42": 4.72,
+      "heat_score": -0.871
+    },
+    {
+      "ticker": "MO",
+      "vol63": 24.1,
+      "beta63": -0.0,
+      "ret21": 2.63,
+      "ret42": 8.11,
+      "heat_score": -0.87
+    },
+    {
+      "ticker": "D",
+      "vol63": 21.1,
+      "beta63": 0.15,
+      "ret21": -0.33,
+      "ret42": 5.35,
+      "heat_score": -0.862
+    },
+    {
+      "ticker": "AEP",
+      "vol63": 18.4,
+      "beta63": 0.29,
+      "ret21": -0.99,
+      "ret42": -0.65,
+      "heat_score": -0.852
+    },
+    {
+      "ticker": "GIS",
+      "vol63": 35.0,
+      "beta63": -0.43,
+      "ret21": -13.58,
+      "ret42": -6.26,
+      "heat_score": -0.847
+    },
+    {
+      "ticker": "NEE",
+      "vol63": 21.6,
+      "beta63": 0.18,
+      "ret21": -0.94,
+      "ret42": 4.63,
+      "heat_score": -0.838
+    },
+    {
+      "ticker": "VZ",
+      "vol63": 27.6,
+      "beta63": -0.08,
+      "ret21": 8.22,
+      "ret42": 19.15,
+      "heat_score": -0.836
+    },
+    {
+      "ticker": "KR",
+      "vol63": 31.1,
+      "beta63": -0.23,
+      "ret21": -1.3,
+      "ret42": 5.87,
+      "heat_score": -0.834
+    },
+    {
+      "ticker": "GD",
+      "vol63": 21.2,
+      "beta63": 0.29,
+      "ret21": 4.71,
+      "ret42": 7.37,
+      "heat_score": -0.794
+    },
+    {
+      "ticker": "PFE",
+      "vol63": 24.7,
+      "beta63": 0.15,
+      "ret21": -6.49,
+      "ret42": -8.12,
+      "heat_score": -0.788
+    },
+    {
+      "ticker": "SRE",
+      "vol63": 20.5,
+      "beta63": 0.34,
+      "ret21": 0.58,
+      "ret42": -6.1,
+      "heat_score": -0.785
+    },
+    {
+      "ticker": "JNJ",
+      "vol63": 25.7,
+      "beta63": 0.18,
+      "ret21": -5.7,
+      "ret42": -3.67,
+      "heat_score": -0.753
+    },
+    {
+      "ticker": "CPB",
+      "vol63": 38.3,
+      "beta63": -0.36,
+      "ret21": -12.37,
+      "ret42": 2.87,
+      "heat_score": -0.746
+    },
+    {
+      "ticker": "NOC",
+      "vol63": 28.3,
+      "beta63": 0.09,
+      "ret21": 4.25,
+      "ret42": 5.89,
+      "heat_score": -0.742
+    },
+    {
+      "ticker": "MDT",
+      "vol63": 27.9,
+      "beta63": 0.12,
+      "ret21": -1.39,
+      "ret42": -0.73,
+      "heat_score": -0.736
+    },
+    {
+      "ticker": "ABT",
+      "vol63": 27.5,
+      "beta63": 0.14,
+      "ret21": -1.01,
+      "ret42": 4.23,
+      "heat_score": -0.735
+    },
+    {
+      "ticker": "KMB",
+      "vol63": 28.3,
+      "beta63": 0.11,
+      "ret21": -5.9,
+      "ret42": -5.29,
+      "heat_score": -0.732
+    },
+    {
+      "ticker": "PM",
+      "vol63": 26.8,
+      "beta63": 0.22,
+      "ret21": -0.27,
+      "ret42": -7.57,
+      "heat_score": -0.712
+    },
+    {
+      "ticker": "CI",
+      "vol63": 26.6,
+      "beta63": 0.25,
+      "ret21": -1.53,
+      "ret42": -9.17,
+      "heat_score": -0.702
+    },
+    {
+      "ticker": "AAPL",
+      "vol63": 21.4,
+      "beta63": 0.51,
+      "ret21": -4.22,
+      "ret42": -0.05,
+      "heat_score": -0.687
+    },
+    {
+      "ticker": "RTX",
+      "vol63": 24.4,
+      "beta63": 0.39,
+      "ret21": 5.28,
+      "ret42": 7.1,
+      "heat_score": -0.682
+    },
+    {
+      "ticker": "T",
+      "vol63": 34.7,
+      "beta63": -0.05,
+      "ret21": 5.17,
+      "ret42": 17.92,
+      "heat_score": -0.675
+    }
+  ]
+}
