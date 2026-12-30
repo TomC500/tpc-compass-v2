@@ -52,7 +52,7 @@ PILLAR_TAGS = {
 PILLAR_DESCRIPTIONS = {
     "P1_Credit": "Tracks bond-market stress and divergence between corporate credit (HYG, LQD) and safe Treasuries (IEF).",
     "P2_Vol": "Tracks fear, implied volatility (^VIX), term-structure inversions (^VIX/^VIX3M), and realized swings.",
-    "P3_Corr": "Tracks whether the 9 SPDR sectors are moving in lockstep panic (high correlation) or calm dispersion (low).",
+    "P3_Corr": "Tracks whether the 9 US market sectors are crashing together in panic or moving separately in calm trading.",
     "P4_Rates": "Tracks 10-year Treasury yields (^TNX) and long-bond (TLT) volatility/drawdowns.",
     "P5_Breadth": "Tracks market participation (% sectors > 50d MA), small-cap leadership (IWM/SPY), and defensive rotation (XLU/XLK).",
     "P6_Cross": "Tracks global macro proxies: commodities (DBC), emerging markets (EEM), gold (GLD), and the US dollar (UUP).",
@@ -101,12 +101,12 @@ def tpc_matrix(bot: float, top: float) -> tuple[str, str]:
     hi_b = bot >= 75
     hi_t = top >= 70
     if hi_b and not hi_t:
-        return "Rebound Zone", "TPC-Bottom active (>=75); historically +3.47% avg 63d S&P 500."
+        return "Rebound Zone", "Heavy panic selling active (>=75) — scale in gradually instead of going all-in day one (avg +3.47% 63d)."
     if hi_t and not hi_b:
-        return "Fragile / Caution", "TPC-Top active (>=70); historically -0.37% avg 21d S&P 500."
+        return "Fragile / Caution", "Warning zone active (>=70) — trim risk or tighten stops instead of chasing rallies (avg -0.37% 21d)."
     if hi_b and hi_t:
-        return "Conflicted", "Rare clash between capitulation and fragility; reduce sizing."
-    return "Neutral / Trend", "Neither extreme active (~79.5% of history); +1.67% avg 63d."
+        return "Conflicted", "Rare clash between heavy panic selling and market fragility — keep position sizes smaller until one clears."
+    return "Neutral / Trend", "Normal weather — stick to your regular plan; neither extreme trigger is active (~79.5% of days, avg +1.67% 63d)."
 
 
 def _is_cache_fresh(meta: dict, ttl_seconds: int = CACHE_TTL_SECONDS) -> bool:
@@ -316,11 +316,11 @@ def compute_tpc_core(force_refresh=False) -> dict:
     vb_ind = {
         "P1_Credit": [
             ("HYG / SPY 63d Z-score", "HYG, SPY", _z(_ratio(C["HYG"], spy), 63), +1,
-             "High-yield bonds holding up vs. stocks signals credit stress exhausting."),
+             "Junk bonds holding up vs. stocks (how extreme vs. normal) hints selling pressure is easing."),
             ("HYG / IEF 63d Drawdown", "HYG, IEF", _dd(_ratio(C["HYG"], C["IEF"]), 63), -1,
-             "Deep junk-bond drawdown vs. Treasuries highlights forced selling washouts."),
+             "Big drop in junk bonds vs. safe Treasuries highlights heavy forced selling."),
             ("HYG–SPY 21d Correlation", "HYG, SPY", C["HYG"].pct_change(fill_method=None).rolling(21).corr(spy.pct_change(fill_method=None)), +1,
-             "Spiking credit–equity correlation flags systemic risk-off capitulation."),
+             "Junk bonds and stocks moving in lockstep signals broad panic selling."),
             ("LQD / IEF 63d Drawdown", "LQD, IEF", _dd(_ratio(C["LQD"], C["IEF"]), 63), -1,
              "Investment-grade spread stress (available since Feb 2003)."),
         ],
@@ -330,7 +330,7 @@ def compute_tpc_core(force_refresh=False) -> dict:
             ("VIX Level", "^VIX", C["^VIX"], +1,
              "High implied S&P 500 volatility reflects peak investor panic."),
             ("VIX / VIX3M Ratio", "^VIX, ^VIX3M", _ratio(C["^VIX"], C["^VIX3M"]), +1,
-             "Ratio > 1.0 (backwardation) means immediate panic exceeds 3-month fear."),
+             "Ratio > 1.0 means short-term fear > 3-month fear — classic sharp panic."),
             ("SPY 21d Realized Vol", "SPY", _rv(spy, 21), +1,
              "Short-term realized shock spikes accompany sharp V-shaped bottoms."),
         ],
@@ -340,7 +340,7 @@ def compute_tpc_core(force_refresh=False) -> dict:
             ("Sector 42d Avg Correlation", "9 SPDRs", c42, +1,
              "Two-month correlation surge confirms broad, non-discriminating fear."),
             ("Corr × Vol Panic Product", "9 SPDRs, SPY", c21.clip(0) * _rv(spy, 21), +1,
-             "Combines lockstep selling and violent swings for capitulation clarity."),
+             "Combines stocks moving together with big daily swings to confirm heavy panic selling."),
         ],
         "P4_Rates": [
             ("TLT 21d Realized Vol", "TLT", _rv(C["TLT"], 21), +1,
@@ -348,15 +348,15 @@ def compute_tpc_core(force_refresh=False) -> dict:
             ("10Y Yield 252d Z-score", "^TNX", _z(C["^TNX"], 252), -1,
              "Sharp drop in 10Y yields reflects flight-to-safety panic."),
             ("SPY–TLT 21d Return Gap", "SPY, TLT", spy.pct_change(21, fill_method=None) - C["TLT"].pct_change(21, fill_method=None), -1,
-             "Stocks lagging safe bonds sharply over 1 month points to oversold washout."),
+             "Stocks lagging safe bonds sharply over 1 month signals a heavy risk-off selloff."),
         ],
         "P5_Breadth": [
             ("S&P 500 63d Drawdown", "^GSPC", _dd(spx, 63), -1,
              "Deeper quarterly pullback increases V-bottom rebound odds."),
             ("% Sectors > 50d MA", "9 SPDRs", b50, -1,
-             "Few sectors above their 50-day average signals washed-out breadth."),
+             "Most sectors trading below their 50-day average signals widespread selling."),
             ("S&P 500 14d RSI", "^GSPC", _rsi(spx, 14), -1,
-             "Classic oversold momentum (lower RSI -> higher rebound score)."),
+             "Short-term stretched downside (lower RSI means more oversold, higher rebound score)."),
         ],
         "P6_Cross": [
             ("Commodities 63d Z-score", "DBC", _z(C["DBC"], 63), -1,
@@ -378,15 +378,15 @@ def compute_tpc_core(force_refresh=False) -> dict:
         ],
         "P2_Vol": [
             ("VIX3M / VIX Contango", "^VIX3M, ^VIX", _ratio(C["^VIX3M"], C["^VIX"]), +1,
-             "Steep contango shows short-term complacency vulnerable to vol spikes."),
+             "Calm market / cheap hedges — investors paying little for near-term protection."),
             ("Low VIX 126d Z-score", "^VIX", -_z(C["^VIX"], 126), +1,
-             "Unusually quiet VIX vs. past 6 months leaves markets unhedged."),
+             "Unusually quiet VIX vs. past 6 months (how extreme vs. normal) leaves markets lightly hedged."),
         ],
         "P3_Corr": [
             ("Low 21d Sector Corr", "9 SPDRs", -c21, +1,
-             "Very low correlation implies complacent stock-picking euphoria."),
+             "Stocks moving separately in very calm trading can mean investors are overly relaxed."),
             ("Low 63d Corr Z-score", "9 SPDRs", -_z(c63, 126), +1,
-             "Sustained calm dispersion vs. 6-month baseline precedes shock resets."),
+             "Months of unusually separate sector moves (how extreme vs. normal) can precede sudden drops."),
         ],
         "P4_Rates": [
             ("10Y Yield 63d Surge", "^TNX", C["^TNX"].diff(63), +1,

@@ -352,7 +352,15 @@ h3{{margin:0 0 8px;font-size:15px}}
 .tab-btn.active{{background:#0f172a;color:#fff}}
 .panel{{display:none;width:100%;max-width:100%}}.panel.active{{display:block}}
 .brief{{background:linear-gradient(135deg,#ffffff 0%,#eef2ff 100%);border:1px solid #c7d2fe;border-radius:16px;padding:18px 20px;margin-bottom:16px}}
-.brief h3{{margin:0 0 8px;font-size:18.5px}}.brief p{{margin:0 0 8px;color:#334155;font-size:14px}}.brief p:last-child{{margin-bottom:0}}
+.brief h3{{margin:0 0 6px;font-size:18.5px}}.brief p{{margin:0 0 8px;color:#334155;font-size:14px}}.brief p:last-child{{margin-bottom:0}}
+.brief-headline{{font-size:16px;font-weight:700;color:#0f172a;margin:0 0 12px;line-height:1.4}}
+.brief-grid{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}}
+@media(max-width:860px){{.brief-grid{{grid-template-columns:1fr}}}}
+.brief-beat{{background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px}}
+.brief-beat .bb-lbl{{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#475569;margin-bottom:4px}}
+.brief-beat .bb-txt{{font-size:13.2px;color:#1e293b;line-height:1.48}}
+.brief-beat.bb-caution{{background:#fffbeb;border-color:#fde68a}}
+.brief-beat.bb-caution .bb-lbl{{color:#92400e}}
 .kpis{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}}
 .speeds{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}}
 @media(max-width:920px){{.kpis{{grid-template-columns:repeat(2,1fr)}}.speeds{{grid-template-columns:1fr}}}}
@@ -450,10 +458,21 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
   <section class="panel active" id="tab-ov">
     <div class="brief">
       <h3>Plain-English Daily Briefing</h3>
-      <p>{htmllib.escape(brief['intro'])}</p>
-      <p><b>Big-Picture Verdict:</b> {htmllib.escape(brief['verdict'])}</p>
-      <p><b>Under the Surface (TPC-Heat):</b> {htmllib.escape(brief['surface'])}</p>
-      <p><b>Bottom Line / What to Watch Next:</b> {htmllib.escape(brief['bottom_line'])}</p>
+      <div class="brief-headline">{htmllib.escape(brief['headline'])}</div>
+      <div class="brief-grid">
+        <div class="brief-beat">
+          <div class="bb-lbl">What&#x27;s Actually Happening</div>
+          <div class="bb-txt">{htmllib.escape(brief['happening'])}</div>
+        </div>
+        <div class="brief-beat">
+          <div class="bb-lbl">Sensible Posture</div>
+          <div class="bb-txt">{htmllib.escape(brief['posture'])}</div>
+        </div>
+        <div class="brief-beat bb-caution">
+          <div class="bb-lbl">Key Caution</div>
+          <div class="bb-txt">{htmllib.escape(brief['caution'])}</div>
+        </div>
+      </div>
     </div>
 
     <div class="kpis">
@@ -472,7 +491,7 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
         <div class="muted">Prior: <b>{_fmt(tprev, '.1f')}</b> · Trigger ≥ 70</div>
       </div>
       <div class="kpi">
-        <div class="lbl">TPC-Matrix Quadrant</div>
+        <div class="lbl">2×2 Market Mood Matrix</div>
         <div class="val-sm">{htmllib.escape(core['matrix_name'])}</div>
         <span class="badge b-blue">2×2 Regime</span>
         <div class="muted" style="margin-top:10px">{htmllib.escape(core['matrix_desc'])}</div>
@@ -482,12 +501,13 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
         <div class="val-sm">{htmllib.escape(hs)}</div>
         <span class="badge {_badge_cls(hs)}">Risk-Off {_fmt(heat.get('risk_off_pct'), '.1f')}/100</span>
         <div class="bar"><div style="width:{_clamp_pct(heat.get('risk_off_pct')):.1f}%;background:#0284c7"></div></div>
-        <div class="muted">HH DD63: <b>{_fmt(heat.get('hh_dd63'), '.1f', '%')}</b> · Ratio DD63: <b>{_fmt(heat.get('ratio_dd63'), '.1f', '%')}</b></div>
+        <div class="muted">High-Heat Drop (3M): <b>{_fmt(heat.get('hh_dd63'), '.1f', '%')}</b> · HH/Def Drop (3M): <b>{_fmt(heat.get('ratio_dd63'), '.1f', '%')}</b></div>
       </div>
     </div>
 
     <div class="card">
       <h2>Distance-to-Trigger Checklist</h2>
+      <p class="muted" style="margin:-4px 0 10px">“Below” means the alarm has not fired yet — use these distances to plan gradual, staged adjustments rather than all-or-nothing bets.</p>
       <div class="tbl-scroll">
         <table>
           <thead><tr><th>Threshold</th><th class="num">Current</th><th class="num">Target</th><th>Status</th><th>Distance / Alignment</th></tr></thead>
@@ -499,42 +519,44 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
     <div class="speeds">
       <div class="kpi">
         <div class="lbl">Daily Pulse (1d / 5d)</div>
-        <div class="val-sm">1d Spread: {_fmt(heat.get('spread_1d'), '+.2f', '%')}</div>
+        <div class="val-sm">1d Gap (HH − Def): {_fmt(heat.get('spread_1d'), '+.2f', '%')}</div>
         <div class="muted">
-          <b>1d:</b> HH {_fmt(heat.get('hh_1d'), '+.2f', '%')} vs Def {_fmt(heat.get('def_1d'), '+.2f', '%')}<br>
-          <b>5d:</b> HH {_fmt(heat.get('hh_5d'), '+.2f', '%')} vs Def {_fmt(heat.get('def_5d'), '+.2f', '%')} · ROC <b>{_fmt(heat.get('roc5'), '+.2f', '%')}</b><br>
-          <b>Breadth:</b> Def &gt; HH med <b>{_fmt(heat.get('breadth_def_1d'), '.1f', '%')}</b> · Def &gt; 0% <b>{_fmt(heat.get('breadth_def_pos_1d'), '.1f', '%')}</b>
+          <b>1d Move:</b> HH {_fmt(heat.get('hh_1d'), '+.2f', '%')} vs Def {_fmt(heat.get('def_1d'), '+.2f', '%')}<br>
+          <b>5d Move:</b> HH {_fmt(heat.get('hh_5d'), '+.2f', '%')} vs Def {_fmt(heat.get('def_5d'), '+.2f', '%')} · HH vs. Def Trend <b>{_fmt(heat.get('roc5'), '+.2f', '%')}</b><br>
+          <b>% of Safe Stocks Beating High-Heat Today:</b> <b>{_fmt(heat.get('breadth_def_1d'), '.1f', '%')}</b> · Safe &gt; 0% <b>{_fmt(heat.get('breadth_def_pos_1d'), '.1f', '%')}</b>
         </div>
       </div>
       <div class="kpi">
         <div class="lbl">Tactical (10d / 21d)</div>
-        <div class="val-sm">21d ROC: {_fmt(heat.get('roc21'), '+.2f', '%')}</div>
+        <div class="val-sm">HH vs. Def Trend (1M): {_fmt(heat.get('roc21'), '+.2f', '%')}</div>
         <div class="muted">
-          <b>10d:</b> HH {_fmt(heat.get('hh_10d'), '+.2f', '%')} vs Def {_fmt(heat.get('def_10d'), '+.2f', '%')} · ROC <b>{_fmt(heat.get('roc10'), '+.2f', '%')}</b><br>
-          <b>21d:</b> HH {_fmt(heat.get('hh_21d_avg'), '+.2f', '%')} vs Def {_fmt(heat.get('def_21d_avg'), '+.2f', '%')}<br>
-          <b>Def &gt; HH med:</b> 10d <b>{_fmt(heat.get('breadth_def_10d'), '.1f', '%')}</b> · 21d <b>{_fmt(heat.get('breadth_def_21'), '.1f', '%')}</b>
+          <b>10d Move:</b> HH {_fmt(heat.get('hh_10d'), '+.2f', '%')} vs Def {_fmt(heat.get('def_10d'), '+.2f', '%')} · Trend <b>{_fmt(heat.get('roc10'), '+.2f', '%')}</b><br>
+          <b>21d Avg:</b> HH {_fmt(heat.get('hh_21d_avg'), '+.2f', '%')} vs Def {_fmt(heat.get('def_21d_avg'), '+.2f', '%')}<br>
+          <b>Safe Beating HH:</b> 10d <b>{_fmt(heat.get('breadth_def_10d'), '.1f', '%')}</b> · 21d <b>{_fmt(heat.get('breadth_def_21'), '.1f', '%')}</b>
         </div>
       </div>
       <div class="kpi">
-        <div class="lbl">Structural (42d / 63d + Drawdown)</div>
-        <div class="val-sm">63d ROC: {_fmt(heat.get('roc63'), '+.2f', '%')}</div>
+        <div class="lbl">Structural (42d / 63d + Pullback)</div>
+        <div class="val-sm">HH vs. Def Trend (3M): {_fmt(heat.get('roc63'), '+.2f', '%')}</div>
         <div class="muted">
-          <b>42d:</b> ROC <b>{_fmt(heat.get('roc42'), '+.2f', '%')}</b> · Def &gt; HH med <b>{_fmt(heat.get('breadth_def_42'), '.1f', '%')}</b><br>
-          <b>HH DD:</b> 63d <b>{_fmt(heat.get('hh_dd63'), '.2f', '%')}</b> · 126d <b>{_fmt(heat.get('hh_dd126'), '.2f', '%')}</b><br>
-          <b>Ratio DD:</b> 63d <b>{_fmt(heat.get('ratio_dd63'), '.2f', '%')}</b> · 126d <b>{_fmt(heat.get('ratio_dd126'), '.2f', '%')}</b>
+          <b>42d Trend:</b> <b>{_fmt(heat.get('roc42'), '+.2f', '%')}</b> · Safe Beating HH <b>{_fmt(heat.get('breadth_def_42'), '.1f', '%')}</b><br>
+          <b>Drop From 3-Month High:</b> HH <b>{_fmt(heat.get('hh_dd63'), '.2f', '%')}</b> · HH/Def <b>{_fmt(heat.get('ratio_dd63'), '.2f', '%')}</b><br>
+          <b>Drop From 6-Month High:</b> HH <b>{_fmt(heat.get('hh_dd126'), '.2f', '%')}</b> · HH/Def <b>{_fmt(heat.get('ratio_dd126'), '.2f', '%')}</b>
         </div>
       </div>
     </div>
+    <p class="muted" style="margin:-6px 0 14px"><b>What to take away:</b> Compare the 1d/5d pulse on the left with the 3-month trend on the right. A green day inside a negative 3-month trend is usually a short bounce, not a full trend change.</p>
 
     <div class="grid2">
       <div class="card">
-        <h2>TPC-Matrix: Where Today Sits</h2>
+        <h2>2×2 Market Mood Matrix</h2>
         <div class="mat-grid">{mat_cells}</div>
         <h3 style="margin-top:16px">What to Watch Next</h3>
         <ul>{watch_li}</ul>
       </div>
       <div class="card">
-        <h2>Recent Regime Alerts Log (Last 15 Triggers)</h2>
+        <h2>Recent Signal Triggers (Last 15)</h2>
+        <p class="muted" style="margin:-4px 0 8px"><b>Fwd 21d / 63d:</b> How the S&amp;P 500 actually moved 1 and 3 months later.</p>
         <div class="tbl-scroll">
           <table>
             <thead><tr><th>Date</th><th>Signal</th><th class="num">Score</th><th class="num">SPX</th><th class="num">Fwd 21d</th><th class="num">Fwd 63d</th></tr></thead>
@@ -595,24 +617,25 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
 
     <div class="card">
       <h2>TPC-Heat Top Movers (Top 5 Gainers &amp; Bottom 5 Losers)</h2>
+      <p class="muted" style="margin:-4px 0 10px">Check whether drops are concentrated in 1–2 headline stocks or spread across the whole basket.</p>
       <div class="grid2">
         <div>
           <h3>High-Heat 40 — 1d Movers</h3>
-          <div class="tbl-scroll"><table><thead><tr><th>Rank</th><th>Ticker</th><th class="num">1d %</th><th class="num">21d %</th><th class="num">DD63</th></tr></thead><tbody>{mv_hh_1d}</tbody></table></div>
+          <div class="tbl-scroll"><table><thead><tr><th>Rank</th><th>Ticker</th><th class="num">1d %</th><th class="num">21d %</th><th class="num">Drop 3M</th></tr></thead><tbody>{mv_hh_1d}</tbody></table></div>
           <h3 style="margin-top:14px">High-Heat 40 — 21d Movers</h3>
-          <div class="tbl-scroll"><table><thead><tr><th>Rank</th><th>Ticker</th><th class="num">1d %</th><th class="num">21d %</th><th class="num">DD63</th></tr></thead><tbody>{mv_hh_21d}</tbody></table></div>
+          <div class="tbl-scroll"><table><thead><tr><th>Rank</th><th>Ticker</th><th class="num">1d %</th><th class="num">21d %</th><th class="num">Drop 3M</th></tr></thead><tbody>{mv_hh_21d}</tbody></table></div>
         </div>
         <div>
           <h3>Defensive 40 — 1d Movers</h3>
-          <div class="tbl-scroll"><table><thead><tr><th>Rank</th><th>Ticker</th><th class="num">1d %</th><th class="num">21d %</th><th class="num">DD63</th></tr></thead><tbody>{mv_df_1d}</tbody></table></div>
+          <div class="tbl-scroll"><table><thead><tr><th>Rank</th><th>Ticker</th><th class="num">1d %</th><th class="num">21d %</th><th class="num">Drop 3M</th></tr></thead><tbody>{mv_df_1d}</tbody></table></div>
           <h3 style="margin-top:14px">Defensive 40 — 21d Movers</h3>
-          <div class="tbl-scroll"><table><thead><tr><th>Rank</th><th>Ticker</th><th class="num">1d %</th><th class="num">21d %</th><th class="num">DD63</th></tr></thead><tbody>{mv_df_21d}</tbody></table></div>
+          <div class="tbl-scroll"><table><thead><tr><th>Rank</th><th>Ticker</th><th class="num">1d %</th><th class="num">21d %</th><th class="num">Drop 3M</th></tr></thead><tbody>{mv_df_21d}</tbody></table></div>
         </div>
       </div>
     </div>
 
     <div class="card">
-      <h2>All 32 Constituent Indicators (20 TPC-Bottom + 12 TPC-Top)</h2>
+      <h2>All 32 Market Signals (20 Bottom + 12 Top)</h2>
       <div class="filter-row">
         <select id="sideFilter">
           <option value="ALL">All sides (32)</option>
@@ -650,7 +673,7 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
       </div>
     </div>
     <div class="card">
-      <h2>TPC-Matrix 2×2 Regime Quadrants (2000–2026)</h2>
+      <h2>2×2 Market Mood Matrix (2000–2026)</h2>
       <div class="tbl-scroll"><table><thead><tr><th>Quadrant</th><th>Cutoffs</th><th>Frequency</th><th>Avg 21d / 63d</th><th>P(dd ≤ −7%)</th><th>Notes</th></tr></thead><tbody>{_tbl_rows(MATRIX_QUADRANTS)}</tbody></table></div>
     </div>
     <div class="card">
@@ -680,7 +703,7 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
   <!-- TAB 5: SETTINGS -->
   <section class="panel" id="tab-st">
     <div class="card">
-      <h2>Edit TPC-Heat Ticker Lists (No API Key Required)</h2>
+      <h2>Edit High-Heat &amp; Defensive Stock Lists</h2>
       <p class="sub" style="margin-bottom:8px">Paste comma-, space-, semicolon-, or newline-separated tickers below. Exporting sets <code>"mode": "manual"</code> so monthly auto-rebalancing will not overwrite your custom lists.</p>
       <div class="grid2">
         <div>

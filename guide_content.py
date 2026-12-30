@@ -22,7 +22,7 @@ def build_verdict(core: dict, heat: dict) -> tuple[str, str]:
     hsig = heat["signal_name"]
 
     if mat == "Rebound Zone":
-        head = "Rebound Zone active — elevated panic/washout conditions"
+        head = "Rebound Zone active — elevated panic/heavy selloff conditions"
         s1 = (
             f"TPC-Bottom is {bot:.1f} ({core['latest_bottom_status']}), above the 75 threshold, "
             f"while TPC-Top is {top:.1f} ({core['latest_top_status']})."
@@ -46,7 +46,7 @@ def build_verdict(core: dict, heat: dict) -> tuple[str, str]:
         s1 = f"Both TPC-Bottom ({bot:.1f}) and TPC-Top ({top:.1f}) are elevated at the same time."
         s2 = "This never occurred together in the 2000–2026 baseline; keep position sizing cautious until one side clears."
     else:
-        head = "Neutral / Trend — neither panic washout nor high pre-drop fragility"
+        head = "Neutral / Trend — neither panic heavy selloff nor high pre-drop fragility"
         s1 = (
             f"TPC-Bottom sits at {bot:.1f} ({core['latest_bottom_status']}, below the 75 trigger) "
             f"and TPC-Top sits at {top:.1f} ({core['latest_top_status']}, below the 70 trigger)."
@@ -59,63 +59,77 @@ def build_verdict(core: dict, heat: dict) -> tuple[str, str]:
 
 
 def build_daily_briefing(core: dict, heat: dict) -> dict:
-    """Deterministic, 100% live-number-driven Plain-English Daily Briefing (zero API key)."""
-    bot = core["latest_bottom"]
-    top = core["latest_top"]
-    bd = bot - core["latest_bottom_prev"]
-    td = top - core["latest_top_prev"]
+    """Redesigned 4-beat Plain-English Daily Briefing (zero API key, regime-aware, no KPI echoing)."""
     mat = core["matrix_name"]
     hsig = heat["signal_name"]
-
     prows = core["pillar_rows"]
     lead_bot = max(prows, key=lambda r: r["bot_score"] if r["bot_score"] is not None else -1)
     lead_top = max(prows, key=lambda r: r["top_score"] if r["top_score"] is not None else -1)
 
-    intro = (
-        "The Turning-Point Compass tracks six cross-asset pillars (credit, volatility, correlation, rates, breadth, "
-        "and global macro) plus a live 40-vs-40 growth-vs-defensive stock basket to flag washed-out bottoms and fragile tops."
-    )
-
-    verdict = (
-        f"As of the {core['latest_date']} close (S&P 500 {_fmt(core.get('latest_spx'), ',.2f')}, {_fmt(core.get('latest_spx_chg'), '+.2f', '%')}), "
-        f"the market sits in {mat}. TPC-Bottom is {bot:.1f} ({core['latest_bottom_status']}, {bd:+.1f} pts vs. prior close), "
-        f"led by {lead_bot['pillar']} at {_fmt(lead_bot.get('bot_score'), '.1f')}; TPC-Top is {top:.1f} ({core['latest_top_status']}, {td:+.1f} pts), "
-        f"with {lead_top['pillar']} highest at {_fmt(lead_top.get('top_score'), '.1f')}."
-    )
-
-    surface = (
-        f"Under the surface, TPC-Heat reads '{hsig}'. Today's 1-day pulse shows High-Heat {_fmt(heat.get('hh_1d'), '+.2f', '%')} vs. Defensive {_fmt(heat.get('def_1d'), '+.2f', '%')} "
-        f"(spread {_fmt(heat.get('spread_1d'), '+.2f', '%')}; 5d ratio ROC {_fmt(heat.get('roc5'), '+.2f', '%')}). Over tactical 10d/21d windows, the ratio moved "
-        f"{_fmt(heat.get('roc10'), '+.2f', '%')} / {_fmt(heat.get('roc21'), '+.2f', '%')}. Structurally, the 42d/63d ratio is {_fmt(heat.get('roc42'), '+.2f', '%')} / {_fmt(heat.get('roc63'), '+.2f', '%')}, "
-        f"and High-Heat remains {_fmt(heat.get('hh_dd63'), '.2f', '%')} below its 63-day high (HH/Def ratio {_fmt(heat.get('ratio_dd63'), '.2f', '%')} off its peak)."
-    )
-
-    gap_b75 = max(0.0, 75.0 - bot)
-    gap_t70 = max(0.0, 70.0 - top)
-    if mat == "Rebound Zone":
-        bottom_line = (
-            f"Rebound watch is active. A move to Extreme (90+) is {max(0.0, 90.0 - bot):.1f} pts away; "
-            f"watch whether TPC-Heat turns from selling into stabilization before leaning aggressively."
-        )
-    elif mat == "Fragile / Caution":
-        bottom_line = (
-            f"Caution is active. Keep an eye on whether TPC-Top pushes toward Extreme (85+, {max(0.0, 85.0 - top):.1f} pts away) "
-            f"and whether High-Heat breaks below recent support."
-        )
+    hs_lower = (hsig or "").lower()
+    if "relief bounce" in hs_lower:
+        heat_story = "a short-term bounce inside a deeper pullback for High-Heat stocks (AI/Tech/high-beta)"
+        heat_caution = "Avoid assuming a short bounce in high-beta stocks means the bigger pullback is over until longer-term leadership turns back up."
+    elif "confirmed rotation" in hs_lower:
+        heat_story = "active money rotating out of High-Heat stocks and into safer defensive names"
+        heat_caution = "Avoid chasing beaten-down high-beta bounces while safe sectors keep outperforming."
+    elif "broad liquidation" in hs_lower:
+        heat_story = "both High-Heat and safer stocks falling hard together (broad market selling)"
+        heat_caution = "Avoid knee-jerk all-in or panic-sell decisions while everything is moving down in lockstep."
+    elif "early rollover" in hs_lower:
+        heat_story = "early cooling in High-Heat momentum even though longer-term trends are still positive"
+        heat_caution = "Avoid ignoring early momentum cracks just because the headline S&P 500 looks calm."
+    elif "true risk-on" in hs_lower:
+        heat_story = "healthy, broad leadership with High-Heat stocks trending higher near recent highs"
+        heat_caution = "Avoid over-hedging a healthy trend without warning signals turning on."
     else:
-        bottom_line = (
-            f"No extreme trigger is firing today. TPC-Bottom needs +{gap_b75:.1f} pts to enter the 75+ Rebound Zone, "
-            f"while TPC-Top needs +{gap_t70:.1f} pts to trigger the 70+ Caution Zone. For TPC-Heat to shift back to a True Risk-On Rally, "
-            f"42d/63d ratio momentum needs to turn positive and High-Heat needs to reclaim its peak drawdown (currently {_fmt(heat.get('hh_dd63'), '.2f', '%')})."
+        heat_story = "mixed, tug-of-war action between High-Heat and safer defensive stocks"
+        heat_caution = "Avoid over-reading a single choppy day between growth and defensive stocks."
+
+    if mat == "Rebound Zone":
+        headline = "Broad panic selling is firing — rebound watch is officially active."
+        happening = (
+            f"The broad market is under heavy stress led by {lead_bot['pillar']}, while pre-drop warning pressure remains contained. "
+            f"Beneath the surface, High-Heat vs. safe stocks show {heat_story}."
         )
+        posture = "Favor gradual, staged buying or patient rebalancing rather than trying to nail one exact bottom day."
+        caution = "Remember 2008: rebound alarms can fire months early during deep bank-crisis slides. Never go all-in on the very first spike."
+    elif mat == "Fragile / Caution":
+        headline = "Underlying cracks are building — time for caution, not chasing."
+        happening = (
+            f"Warning pressure is elevated (led by {lead_top['pillar']}) even though broad panic hasn't arrived yet. "
+            f"Beneath the surface, High-Heat vs. safe stocks show {heat_story}."
+        )
+        posture = "Favor tighter risk controls, trimming stretched winners, and keeping spare cash ready instead of chasing breakouts."
+        caution = "Top signals are noisier than bottom signals — markets can stay fragile for weeks before dropping, so adjust calmly rather than dumping everything."
+    elif mat == "Conflicted":
+        headline = "Rare tug-of-war: panic and fragility alarms are both ringing."
+        happening = (
+            f"Stress signals ({lead_bot['pillar']}) and warning signals ({lead_top['pillar']}) are elevated at the same time — "
+            f"a choppy setup rarely seen since 2000. Beneath the surface, stocks show {heat_story}."
+        )
+        posture = "Keep position sizes smaller and stay disciplined until one side clearly fades."
+        caution = "Avoid treating mixed, whipsawing signals as a clear green light in either direction."
+    else:
+        headline = "Calm index, choppy leadership — no urgent buy or sell alarm yet."
+        happening = (
+            f"Neither the rebound alarm nor the fragility alarm is active right now, though {lead_bot['pillar']} shows pockets of stress "
+            f"and {lead_top['pillar']} leads the warning watch. Under the surface, High-Heat vs. safe stocks show {heat_story}."
+        )
+        posture = "Stick with your normal, steady plan. Watch for clear trend breaks before making major portfolio shifts."
+        caution = heat_caution
 
     return {
-        "intro": intro,
-        "verdict": verdict,
-        "surface": surface,
-        "bottom_line": bottom_line,
+        "headline": headline,
+        "happening": happening,
+        "posture": posture,
+        "caution": caution,
+        # Keep backward-compatible keys mapped cleanly
+        "intro": headline,
+        "verdict": happening,
+        "surface": posture,
+        "bottom_line": caution,
     }
-
 
 def build_trigger_checklist(core: dict, heat: dict) -> list[dict]:
     """Exact distance-to-threshold checklist rows for Overview."""
@@ -173,7 +187,7 @@ PILLAR_GUIDE = {
         "bottom": {
             "what": "Watches whether corporate bonds — especially riskier high-yield 'junk' bonds (HYG) and investment-grade bonds (LQD) — are under heavy forced selling compared with safe US Treasuries (IEF) or stocks (SPY).",
             "weight_why": "19% weight (#3 of 6). In our saved 240-indicator test (pillars_summary.json), Credit's top 25 indicators averaged score 59.8, OOS IC +0.0892, OOS V-bottom AUC 0.696, and the highest V-bottom lift of any pillar at 4.18× (+1.84% avg 21d return, 67.7% hit rate).",
-            "high_low": "High (75–100) means credit stress is stretched and starting to exhaust — historically strong rebound fuel. Low (0–40) means bond markets are calm with no panic washout.",
+            "high_low": "High (75–100) means credit stress is stretched and starting to exhaust — historically strong rebound fuel. Low (0–40) means bond markets are calm with no panic heavy selloff.",
             "blind_spot": "HYG didn't launch until April 2007 (LQD/IEF started Feb 2003). In slow banking/solvency crises like 2008, credit can stay deeply stressed for months before stocks finally bottom.",
         },
         "top": {
@@ -187,7 +201,7 @@ PILLAR_GUIDE = {
         "bottom": {
             "what": "Measures investor fear and price turbulence using the VIX ('fear gauge'), short-term vs. 3-month VIX pricing (^VIX / ^VIX3M), and how violently the S&P 500 (SPY) has actually swung.",
             "weight_why": "24% weight (#2 of 6). In pillars_summary.json, Volatility's top 25 indicators averaged score 62.9, OOS IC +0.1049, and the #1 highest average OOS V-bottom AUC across all six pillars at 0.7681 (3.32× V-lift, 66.9% 21d hit rate).",
-            "high_low": "High (75–100) means fear is extreme and near-term insurance is expensive relative to 3-month insurance — classic capitulation territory. Low (0–40) means calm, orderly trading.",
+            "high_low": "High (75–100) means fear is extreme and near-term insurance is expensive relative to 3-month insurance — classic heavy panic selling territory. Low (0–40) means calm, orderly trading.",
             "blind_spot": "Volatility spikes happen fast and can stay high through multi-week crashes (like Mar 2020 or Oct 2008). ^VIX3M only launched in July 2006.",
         },
         "top": {
@@ -268,7 +282,7 @@ INDICATOR_GUIDE = {
     ("TPC-Bottom", "HYG / IEF 63d Drawdown"): {
         "what": "Measures how far junk bonds (HYG) have fallen below safe 7–10 year Treasuries (IEF) relative to their 3-month high.",
         "why": "P1 #2 rank (P1_06, score 77.5): OOS 21d IC +0.1281, OOS AUC 0.8001, avg 21d +2.94%, hit 70.5%, highest P1 V-lift at 6.26×. Captures credit-spread stress separately from stock price action.",
-        "high_low": "High (75–100) = deep junk-bond drawdown vs. Treasuries (forced selling washout). Low (0–30) = tight, healthy credit spreads.",
+        "high_low": "High (75–100) = deep junk-bond drawdown vs. Treasuries (forced selling heavy selloff). Low (0–30) = tight, healthy credit spreads.",
         "blind_spot": "HYG history starts May 2007. In prolonged recessions (2008–09), junk spreads can widen repeatedly before a final bottom.",
     },
     ("TPC-Bottom", "HYG–SPY 21d Correlation"): {
@@ -304,7 +318,7 @@ INDICATOR_GUIDE = {
     ("TPC-Bottom", "SPY 21d Realized Vol"): {
         "what": "Measures actual daily S&P 500 swing size over the past month (21 trading days, annualized).",
         "why": "P2 #4 rank (P2_30, score 78.0): OOS 21d IC +0.1617, OOS AUC 0.8803, avg 21d +1.65%, hit 66.2%, 4.98× V-lift. Faster than 63d RV to catch sharp V-shaped flushes.",
-        "high_low": "High (75–100) = violent 1-month price swings consistent with capitulation. Low (0–30) = calm tape.",
+        "high_low": "High (75–100) = violent 1-month price swings consistent with heavy panic selling. Low (0–30) = calm tape.",
         "blind_spot": "Sensitive to a single outlier crash day dropping into or out of the 21-day window.",
     },
     ("TPC-Bottom", "Sector 21d Avg Correlation"): {
@@ -467,10 +481,10 @@ REVIEW_CADENCE_NOTE = (
 
 
 WHAT_TO_WATCH = [
-    ("TPC-Bottom crossing 75+", "Marks broad fear/washout across volatility, correlation, credit, and breadth (strongest at 90+ Extreme)."),
+    ("TPC-Bottom crossing 75+", "Marks broad fear and heavy selling across volatility, credit, and sectors (strongest at 90+ Extreme)."),
     ("TPC-Top crossing 70+", "Marks rising macro fragility, narrow leadership, or complacency (watch 75+ High and 85+ Extreme closely)."),
     ("TPC-Heat flipping to Confirmed Rotation", "When High-Heat turns negative across tactical + structural windows while Defensive stays flat or positive."),
-    ("TPC-Heat flipping to Broad Liquidation", "When both High-Heat and Defensive fall sharply together—typically confirms systemic V-bottom stress."),
+    ("TPC-Heat flipping to Broad Selloff", "When both High-Heat and Defensive fall hard together — typically confirms broad market panic near a rebound."),
 ]
 
 BOTTOM_BANDS = [
@@ -541,7 +555,7 @@ TOP_BANDS = [
 
 MATRIX_QUADRANTS = [
     ("Rebound Zone", "Bottom >= 75, Top < 70", "1,004 days (15.1%)", "+1.42% / +3.47%", "36.7%",
-     "Fear washout dominates. Nailed exact bottoms in Dec 2018, Mar 2020, Oct 2022, and Apr 2025 (-18.9%)."),
+     "Fear heavy selloff dominates. Nailed exact bottoms in Dec 2018, Mar 2020, Oct 2022, and Apr 2025 (-18.9%)."),
     ("Fragile / Caution", "Bottom < 75, Top >= 70", "298 days (4.5%)", "-0.37% / +0.10%", "34.6%",
      "Pre-drop fragility dominates without panic yet. Favor disciplined risk management."),
     ("Neutral / Trend", "Bottom < 75, Top < 70", "5,286 days (79.5%)", "+0.56% / +1.67%", "23.2%",
@@ -555,13 +569,13 @@ HEAT_REGIMES = [
     ("Relief Bounce in Drawdown", "10d/21d positive, BUT 42d/63d negative or DD63 <= -8%", "Short-term rebound inside a deeper pullback."),
     ("Early Rollover", "5d/10d negative while 42d/63d still positive", "Early warning of momentum cooling."),
     ("Confirmed Rotation (Risk-Off)", "High-Heat < 0%, Defensive >= 0%", "Active defensive rotation out of high-beta names."),
-    ("Broad Liquidation", "Both falling sharply together", "Systemic risk-off selling often aligning with TPC-Bottom spikes."),
+    ("Broad Selloff", "Both down hard together", "Broad panic selling across the whole market, often aligning with TPC-Bottom spikes."),
 ]
 
 REAL_EXAMPLES = [
-    ("Sep–Nov 2008 (Early-Fire Lesson)", "TPC-Bottom hit Extreme 90+ several months BEFORE the final March 2009 solvency trough. Washout tools can fire early during deep credit/banking crises."),
+    ("Sep–Nov 2008 (Early-Fire Lesson)", "TPC-Bottom hit Extreme 90+ several months BEFORE the final March 2009 bank-crisis bottom. Heavy-selling tools can fire early during deep banking crises."),
     ("Dec 2018 & Oct 2022", "Classic inflation/rate-hike selloffs where TPC-Bottom surged cleanly into the final lows before multi-month rebounds."),
-    ("Mar 2020 (COVID-19 Shock)", "Exogenous shocks cannot be forecast by TPC-Top beforehand, but TPC-Bottom spiked rapidly during forced liquidation right at the trough."),
+    ("Mar 2020 (COVID-19 Shock)", "Surprise outside shocks (like pandemics) cannot be forecast by TPC-Top beforehand, but TPC-Bottom spiked rapidly during heavy panic selling right at the low."),
     ("Apr 2025 (-18.9% Pullback)", "TPC-Bottom crossed well above 90 during the spring vol spike, marking the rebound window."),
 ]
 
@@ -574,11 +588,11 @@ CHART_CAPTIONS = {
     ),
     "main": (
         "S&P 500 OHLC (^GSPC): Real candlesticks (emerald up, red down). Optional B75 green arrows mark days TPC-Bottom crossed >=75; "
-        "T70 amber arrows mark days TPC-Top crossed >=70. Toggle Lin / Log scale for multi-year views so percentage moves look equal."
+        "T70 amber arrows mark days TPC-Top crossed >=70. Toggle Log scale on 3Y–ALL views so equal percentage swings look the same height."
     ),
     "heat": (
         "TPC-Heat Indexed Curves: Rebased to 100 at the start of the selected range. Red = High-Heat 40; Blue = Defensive 40. "
-        "Red dropping while Blue holds or rises marks Risk-Off Rotation; both dropping together marks Broad Liquidation."
+        "Red dropping while Blue holds or rises marks Risk-Off Rotation (High-Heat down, Safe flat/up); both dropping hard together marks a Broad Selloff."
     ),
     "ratio": (
         "Daily Rotation Spread (HH - Def %): Green bars mean High-Heat outperformed Defensive that day; coral/red bars mean Defensive led."
@@ -587,13 +601,13 @@ CHART_CAPTIONS = {
 
 PERCENTILE_EXPLAINER = (
     "A score of 85 does NOT mean an 85% probability of a crash or rebound. It means today's raw market reading is "
-    "higher than 85% of all trading days over the past 2 years (504 trading days, strictly causal—never peeking into the future). "
+    "higher than 85% of all trading days over the past 2 years (504 trading days, uses only past closing prices — never peeks ahead at future market moves). "
     "Because scores normalize to a 0–100 scale, 50 is roughly average for recent conditions, 70–85 is unusually stretched, and 90+ is rare."
 )
 
 LIMITATIONS = [
     "Tops are much harder and noisier than bottoms: TPC-Bottom achieved an out-of-sample ROC-AUC of 0.886 (2017–2026), while TPC-Top achieved +0.347 63d IC and 0.586 AUC for >=-7% drops.",
-    "Exogenous shocks (pandemics, sudden geopolitical events) do not leave long chart footprints before hitting markets.",
+    "Surprise outside shocks (like pandemics or wars) do not leave long chart footprints before hitting markets.",
     "Pre-2007 ticker history is phased in dynamically without backfilling: 4/6 pillars run from Oct 2000, LQD/IEF joins Feb 2003, EEM Oct 2003, GLD Nov 2004, DBC Feb 2006, ^VIX3M Jul 2006, and HYG Apr 2007.",
     "Legacy ticker SQ was renamed/delisted on Yahoo Finance and is skipped gracefully during auto-screening.",
     "TPC-Local vs. TPC-Web: clicking Refresh in TPC-Local reloads live Yahoo Finance data. In TPC-Web (GitHub Pages), reloading Chrome shows the latest scheduled GitHub Actions build (weekdays ~5:00 PM EST / 6:00 PM EDT), or run it immediately in GitHub → Actions → Run workflow.",
@@ -614,7 +628,7 @@ CHART_PATTERN_GUIDES = {
     ],
     "chart3": [
         ("True Rotation (Risk-Off)", "Red (High-Heat 40) falls clearly while Blue (Defensive 40) holds flat or climbs — investors are rotating out of high-beta AI/Tech into safety."),
-        ("Broad Liquidation", "Both Red and Blue plunge together. That signals systemic 'sell everything' stress, which often lines up with TPC-Bottom spikes near a V-bottom."),
+        ("Broad Selloff", "Both Red and Blue plunge together. That signals systemic 'sell everything' stress, which often lines up with TPC-Bottom spikes near a V-bottom."),
         ("Relief Bounce in Drawdown", "Red bounces sharply for 1–2 weeks, but remains well below its 63d/126d peak while 42d/63d ratio ROC is still negative. Don't confuse a short bounce with a confirmed new uptrend."),
     ],
     "chart4": [

@@ -50,9 +50,16 @@ st.markdown("""
     border: 1px solid #c7d2fe; border-radius: 16px;
     padding: 18px 20px; margin-bottom: 16px;
   }
-  .tpc-brief h3 { margin: 0 0 8px; font-size: 18px; color: #0f172a; }
+  .tpc-brief h3 { margin: 0 0 6px; font-size: 18px; color: #0f172a; }
   .tpc-brief p { margin: 0 0 8px; font-size: 14px; color: #334155; line-height: 1.5; }
   .tpc-brief p:last-child { margin-bottom: 0; }
+  .tpc-brief-headline { font-size: 16px; font-weight: 700; color: #0f172a; margin: 0 0 12px; line-height: 1.4; }
+  .tpc-brief-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .tpc-brief-beat { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; }
+  .tpc-brief-beat .bb-lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #475569; margin-bottom: 4px; }
+  .tpc-brief-beat .bb-txt { font-size: 13.2px; color: #1e293b; line-height: 1.48; }
+  .tpc-brief-beat.bb-caution { background: #fffbeb; border-color: #fde68a; }
+  .tpc-brief-beat.bb-caution .bb-lbl { color: #92400e; }
   .tpc-card {
     background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px;
     padding: 15px 16px; margin-bottom: 12px; height: 100%;
@@ -210,10 +217,21 @@ with tab_ov:
     st.markdown(
         f"""<div class="tpc-brief">
           <h3>Plain-English Daily Briefing</h3>
-          <p>{brief['intro']}</p>
-          <p><b>Big-Picture Verdict:</b> {brief['verdict']}</p>
-          <p><b>Under the Surface (TPC-Heat):</b> {brief['surface']}</p>
-          <p><b>Bottom Line / What to Watch Next:</b> {brief['bottom_line']}</p>
+          <div class="tpc-brief-headline">{brief['headline']}</div>
+          <div class="tpc-brief-grid">
+            <div class="tpc-brief-beat">
+              <div class="bb-lbl">What&#x27;s Actually Happening</div>
+              <div class="bb-txt">{brief['happening']}</div>
+            </div>
+            <div class="tpc-brief-beat">
+              <div class="bb-lbl">Sensible Posture</div>
+              <div class="bb-txt">{brief['posture']}</div>
+            </div>
+            <div class="tpc-brief-beat bb-caution">
+              <div class="bb-lbl">Key Caution</div>
+              <div class="bb-txt">{brief['caution']}</div>
+            </div>
+          </div>
         </div>""",
         unsafe_allow_html=True,
     )
@@ -250,7 +268,7 @@ with tab_ov:
     with k3:
         st.markdown(
             f"""<div class="tpc-card">
-              <div class="tpc-lbl">TPC-Matrix Quadrant</div>
+              <div class="tpc-lbl">2×2 Market Mood Matrix</div>
               <div class="tpc-val-sm">{core['matrix_name']}</div>
               <span class="tpc-badge b-blue">2&times;2 Regime</span>
               <div class="tpc-sub" style="margin-top:12px;">{core['matrix_desc']}</div>
@@ -265,12 +283,13 @@ with tab_ov:
               <div class="tpc-val-sm">{hs}</div>
               <span class="tpc-badge {badge_cls(hs)}">Risk-Off {_fmt(heat.get('risk_off_pct'), '.1f')}/100</span>
               <div class="tpc-bar"><div style="width:{_clamp_pct(heat.get('risk_off_pct')):.1f}%;background:#0284c7;"></div></div>
-              <div class="tpc-sub">HH DD63: <b>{_fmt(heat.get('hh_dd63'), '.1f', '%')}</b> · Ratio DD63: <b>{_fmt(heat.get('ratio_dd63'), '.1f', '%')}</b></div>
+              <div class="tpc-sub">High-Heat Drop (3M): <b>{_fmt(heat.get('hh_dd63'), '.1f', '%')}</b> · HH/Def Drop (3M): <b>{_fmt(heat.get('ratio_dd63'), '.1f', '%')}</b></div>
             </div>""",
             unsafe_allow_html=True,
         )
 
     st.subheader("Distance-to-Trigger Checklist")
+    st.caption("“Below” means the alarm has not fired yet — use these distances to plan gradual, staged adjustments rather than all-or-nothing bets.")
     st.dataframe(pd.DataFrame(checklist), use_container_width=True, hide_index=True)
 
     st.subheader("TPC-Heat 3-Speed Rotation & Drawdown From Peak")
@@ -279,11 +298,11 @@ with tab_ov:
         st.markdown(
             f"""<div class="tpc-card">
               <div class="tpc-lbl">Daily Pulse (1d / 5d)</div>
-              <div class="tpc-val-sm">1d Spread: {_fmt(heat.get('spread_1d'), '+.2f', '%')}</div>
+              <div class="tpc-val-sm">1d Gap (HH − Def): {_fmt(heat.get('spread_1d'), '+.2f', '%')}</div>
               <div class="tpc-sub">
-                <b>1d:</b> HH {_fmt(heat.get('hh_1d'), '+.2f', '%')} vs Def {_fmt(heat.get('def_1d'), '+.2f', '%')}<br>
-                <b>5d:</b> HH {_fmt(heat.get('hh_5d'), '+.2f', '%')} vs Def {_fmt(heat.get('def_5d'), '+.2f', '%')} · Ratio ROC <b>{_fmt(heat.get('roc5'), '+.2f', '%')}</b><br>
-                <b>Daily Breadth:</b> Def &gt; HH med <b>{_fmt(heat.get('breadth_def_1d'), '.1f', '%')}</b> · Def &gt; 0% <b>{_fmt(heat.get('breadth_def_pos_1d'), '.1f', '%')}</b>
+                <b>1d Move:</b> HH {_fmt(heat.get('hh_1d'), '+.2f', '%')} vs Def {_fmt(heat.get('def_1d'), '+.2f', '%')}<br>
+                <b>5d Move:</b> HH {_fmt(heat.get('hh_5d'), '+.2f', '%')} vs Def {_fmt(heat.get('def_5d'), '+.2f', '%')} · HH vs. Def Trend <b>{_fmt(heat.get('roc5'), '+.2f', '%')}</b><br>
+                <b>% of Safe Stocks Beating High-Heat Today:</b> <b>{_fmt(heat.get('breadth_def_1d'), '.1f', '%')}</b> · Safe &gt; 0% <b>{_fmt(heat.get('breadth_def_pos_1d'), '.1f', '%')}</b>
               </div>
             </div>""",
             unsafe_allow_html=True,
@@ -292,11 +311,11 @@ with tab_ov:
         st.markdown(
             f"""<div class="tpc-card">
               <div class="tpc-lbl">Tactical (10d / 21d)</div>
-              <div class="tpc-val-sm">21d ROC: {_fmt(heat.get('roc21'), '+.2f', '%')}</div>
+              <div class="tpc-val-sm">HH vs. Def Trend (1M): {_fmt(heat.get('roc21'), '+.2f', '%')}</div>
               <div class="tpc-sub">
-                <b>10d:</b> HH {_fmt(heat.get('hh_10d'), '+.2f', '%')} vs Def {_fmt(heat.get('def_10d'), '+.2f', '%')} · Ratio ROC <b>{_fmt(heat.get('roc10'), '+.2f', '%')}</b><br>
-                <b>21d:</b> HH {_fmt(heat.get('hh_21d_avg'), '+.2f', '%')} vs Def {_fmt(heat.get('def_21d_avg'), '+.2f', '%')}<br>
-                <b>Breadth (Def &gt; HH med):</b> 10d <b>{_fmt(heat.get('breadth_def_10d'), '.1f', '%')}</b> · 21d <b>{_fmt(heat.get('breadth_def_21'), '.1f', '%')}</b>
+                <b>10d Move:</b> HH {_fmt(heat.get('hh_10d'), '+.2f', '%')} vs Def {_fmt(heat.get('def_10d'), '+.2f', '%')} · Trend <b>{_fmt(heat.get('roc10'), '+.2f', '%')}</b><br>
+                <b>21d Avg:</b> HH {_fmt(heat.get('hh_21d_avg'), '+.2f', '%')} vs Def {_fmt(heat.get('def_21d_avg'), '+.2f', '%')}<br>
+                <b>Safe Beating HH:</b> 10d <b>{_fmt(heat.get('breadth_def_10d'), '.1f', '%')}</b> · 21d <b>{_fmt(heat.get('breadth_def_21'), '.1f', '%')}</b>
               </div>
             </div>""",
             unsafe_allow_html=True,
@@ -304,18 +323,19 @@ with tab_ov:
     with s3:
         st.markdown(
             f"""<div class="tpc-card">
-              <div class="tpc-lbl">Structural (42d / 63d + Drawdown)</div>
-              <div class="tpc-val-sm">63d ROC: {_fmt(heat.get('roc63'), '+.2f', '%')}</div>
+              <div class="tpc-lbl">Structural (42d / 63d + Pullback)</div>
+              <div class="tpc-val-sm">HH vs. Def Trend (3M): {_fmt(heat.get('roc63'), '+.2f', '%')}</div>
               <div class="tpc-sub">
-                <b>42d:</b> Ratio ROC <b>{_fmt(heat.get('roc42'), '+.2f', '%')}</b> · Def &gt; HH med <b>{_fmt(heat.get('breadth_def_42'), '.1f', '%')}</b><br>
-                <b>High-Heat DD:</b> 63d <b>{_fmt(heat.get('hh_dd63'), '.2f', '%')}</b> · 126d <b>{_fmt(heat.get('hh_dd126'), '.2f', '%')}</b><br>
-                <b>HH/Def Ratio DD:</b> 63d <b>{_fmt(heat.get('ratio_dd63'), '.2f', '%')}</b> · 126d <b>{_fmt(heat.get('ratio_dd126'), '.2f', '%')}</b>
+                <b>42d Trend:</b> <b>{_fmt(heat.get('roc42'), '+.2f', '%')}</b> · Safe Beating HH <b>{_fmt(heat.get('breadth_def_42'), '.1f', '%')}</b><br>
+                <b>Drop From 3-Month High:</b> HH <b>{_fmt(heat.get('hh_dd63'), '.2f', '%')}</b> · HH/Def <b>{_fmt(heat.get('ratio_dd63'), '.2f', '%')}</b><br>
+                <b>Drop From 6-Month High:</b> HH <b>{_fmt(heat.get('hh_dd126'), '.2f', '%')}</b> · HH/Def <b>{_fmt(heat.get('ratio_dd126'), '.2f', '%')}</b>
               </div>
             </div>""",
             unsafe_allow_html=True,
         )
+    st.caption("**What to take away:** Compare the 1d/5d pulse on the left with the 3-month trend on the right. A green day inside a negative 3-month trend is usually a short bounce, not a full trend change.")
 
-    st.subheader("TPC-Matrix & Recent Regime Alerts Log (Last 15 Discrete Triggers)")
+    st.subheader("2×2 Market Mood Matrix & Recent Signal Triggers (Last 15)")
     left, right = st.columns([1.05, 1.35])
     with left:
         active_q = core["matrix_name"]
@@ -335,6 +355,7 @@ with tab_ov:
             )
         st.markdown(f'<div class="mat-grid">{"".join(cells_html)}</div>', unsafe_allow_html=True)
     with right:
+        st.caption("**Fwd 21d / 63d:** How the S&P 500 actually moved 1 and 3 months later.")
         st.dataframe(pd.DataFrame(core["recent_alerts"]), use_container_width=True, hide_index=True, height=280)
 
 # ------------------------------------------------------------------ TAB 2: CHARTS (TradingView LWC v4)
@@ -390,6 +411,7 @@ with tab_pi:
                 st.markdown(f"**TPC-Top ({pr.get('top_wt', '—')} wt)**\n- **What it measures:** {tg.get('what', '—')}\n- **Why this weight:** {tg.get('weight_why', '—')}\n- **High vs. Low:** {tg.get('high_low', '—')}\n- **Blind spot:** {tg.get('blind_spot', '—')}")
 
     st.subheader("TPC-Heat Top Movers (Top 5 Gainers & Bottom 5 Losers)")
+    st.caption("Check whether drops are concentrated in 1–2 headline stocks or spread across the whole basket.")
     mv = heat["movers"]
     m1, m2 = st.columns(2)
     with m1:
@@ -403,7 +425,7 @@ with tab_pi:
         st.markdown("**Defensive 40 — 21d Gainers / Losers**")
         st.dataframe(pd.DataFrame(mv["defensive"]["top_21d"] + mv["defensive"]["bot_21d"]), use_container_width=True, hide_index=True)
 
-    st.subheader("All 32 Constituent Indicators (20 TPC-Bottom + 12 TPC-Top)")
+    st.subheader("All 32 Market Signals (20 Bottom + 12 Top)")
     f1, f2 = st.columns([1.2, 2.5])
     with f1:
         side_filter = st.selectbox("Filter side", ["All", "TPC-Bottom", "TPC-Top"])
@@ -466,7 +488,7 @@ with tab_gu:
     with g2:
         st.markdown("### TPC-Top Bands (Pre-Drop Fragility & Caution)")
         st.markdown(_render_band_table(TOP_BANDS), unsafe_allow_html=True)
-    st.markdown("### TPC-Matrix 2×2 Regime Quadrants (2000–2026)")
+    st.markdown("### 2×2 Market Mood Matrix (2000–2026)")
     st.dataframe(pd.DataFrame(MATRIX_QUADRANTS, columns=["Quadrant", "Cutoffs", "Frequency", "Avg 21d / 63d", "P(dd <= -7%)", "Notes"]), use_container_width=True, hide_index=True)
     st.markdown("### TPC-Heat Regimes (3-Speed Rotation)")
     st.dataframe(pd.DataFrame(HEAT_REGIMES, columns=["Regime", "Rule", "What It Means"]), use_container_width=True, hide_index=True)
@@ -493,7 +515,7 @@ with tab_gu:
 
 # ------------------------------------------------------------------ TAB 5: SETTINGS
 with tab_st:
-    st.subheader("Edit TPC-Heat Ticker Baskets")
+    st.subheader("Edit High-Heat & Defensive Stock Lists")
     st.markdown(
         f"Current mode: **`{heat.get('mode', 'auto')}`** · Market close: **`{heat['as_of']}`** · "
         f"Last basket edit: **`{heat.get('updated_at', heat['as_of'])}`** · No Gemini API key required."
