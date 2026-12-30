@@ -1,7 +1,12 @@
 """TPC-Local v2: Modern 5-Tab Turning-Point Compass Streamlit Dashboard.
 
-Uses TradingView Lightweight Charts v4.2.1 (via shared charts_ui.py) for all
-4 time-series charts, plus clean CSS/HTML horizontal bars for P1-P6.
+Features:
+- Plain-English Daily Briefing (zero API key, 100% live data)
+- Distance-to-Trigger Checklist
+- 1-Day Delta Badges on TPC-Bottom, TPC-Top & every P1-P6 pillar
+- TradingView Lightweight Charts v4.2.1 (via shared charts_ui.py)
+- TPC-Heat Top Movers (Top 5 / Bottom 5 for 1d & 21d + DD63)
+- Recent Regime Alerts Log (last 15 discrete triggers with fwd 21d/63d)
 """
 import pandas as pd
 import streamlit as st
@@ -18,7 +23,8 @@ from guide_content import (
     REAL_EXAMPLES,
     TOP_BANDS,
     WHAT_TO_WATCH,
-    build_verdict,
+    build_daily_briefing,
+    build_trigger_checklist,
 )
 from indicator_core import compute_tpc_core
 from tpc_heat import compute_tpc_heat, parse_ticker_list, save_manual_baskets
@@ -32,13 +38,14 @@ st.markdown("""
     background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 12px;
     padding: 10px 14px; font-size: 13px; color: #334155; margin-bottom: 14px;
   }
-  .tpc-verdict {
-    background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
-    border: 1px solid #cbd5e1; border-radius: 16px;
+  .tpc-brief {
+    background: linear-gradient(135deg, #ffffff 0%, #eef2ff 100%);
+    border: 1px solid #c7d2fe; border-radius: 16px;
     padding: 18px 20px; margin-bottom: 16px;
   }
-  .tpc-verdict h3 { margin: 0 0 6px; font-size: 19px; color: #0f172a; }
-  .tpc-verdict p { margin: 0; font-size: 14.5px; color: #334155; line-height: 1.5; }
+  .tpc-brief h3 { margin: 0 0 8px; font-size: 18px; color: #0f172a; }
+  .tpc-brief p { margin: 0 0 8px; font-size: 14px; color: #334155; line-height: 1.5; }
+  .tpc-brief p:last-child { margin-bottom: 0; }
   .tpc-card {
     background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px;
     padding: 15px 16px; margin-bottom: 12px; height: 100%;
@@ -59,8 +66,12 @@ st.markdown("""
   .mat-cell { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; }
   .mat-cell.active { background: #eff6ff; border: 2px solid #2563eb; }
   .pbar-row { display: grid; grid-template-columns: 100px 1fr; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid #eef2f6; }
-  .pbar-track { height: 11px; background: #eef2f6; border-radius: 999px; overflow: hidden; position: relative; margin: 3px 0; }
+  .pbar-track { height: 11px; background: #eef2f6; border-radius: 999px; overflow: hidden; flex: 1; }
   .pbar-fill { height: 100%; border-radius: 999px; }
+  .dlt { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
+  .dlt-up { background: #dcfce7; color: #166534; }
+  .dlt-dn { background: #fee2e2; color: #991b1b; }
+  .dlt-flat { background: #e2e8f0; color: #475569; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -84,6 +95,16 @@ def bar_color(side: str, val: float) -> str:
     return "#16a34a" if val < 50 else ("#d97706" if val < 75 else "#dc2626")
 
 
+def delta_pill(d: float | None) -> str:
+    if d is None:
+        return '<span class="dlt dlt-flat">0.0 pts</span>'
+    if d > 0:
+        return f'<span class="dlt dlt-up">+{d:.1f} pts</span>'
+    if d < 0:
+        return f'<span class="dlt dlt-dn">{d:.1f} pts</span>'
+    return '<span class="dlt dlt-flat">0.0 pts</span>'
+
+
 def render_pillar_bars_html(pillar_rows: list) -> str:
     out = []
     for p in pillar_rows:
@@ -93,13 +114,15 @@ def render_pillar_bars_html(pillar_rows: list) -> str:
             f'<div class="pbar-row">'
             f'<div><b>{p["pillar"]}</b></div>'
             f'<div>'
-            f'<div style="display:flex;align-items:center;gap:8px;font-size:12px;">'
-            f'<span style="width:46px;color:#059669;font-weight:700;">Bot {bs:.1f}</span>'
-            f'<div class="pbar-track" style="flex:1;"><div class="pbar-fill" style="width:{min(100,max(0,bs)):.1f}%;background:#059669;"></div></div>'
+            f'<div style="display:flex;align-items:center;gap:8px;font-size:12px;margin:2px 0;">'
+            f'<span style="width:58px;color:#059669;font-weight:700;">Bot {bs:.1f}</span>'
+            f'<div class="pbar-track"><div class="pbar-fill" style="width:{min(100,max(0,bs)):.1f}%;background:#059669;"></div></div>'
+            f'{delta_pill(p.get("bot_delta"))}'
             f'</div>'
-            f'<div style="display:flex;align-items:center;gap:8px;font-size:12px;">'
-            f'<span style="width:46px;color:#d97706;font-weight:700;">Top {ts:.1f}</span>'
-            f'<div class="pbar-track" style="flex:1;"><div class="pbar-fill" style="width:{min(100,max(0,ts)):.1f}%;background:#d97706;"></div></div>'
+            f'<div style="display:flex;align-items:center;gap:8px;font-size:12px;margin:2px 0;">'
+            f'<span style="width:58px;color:#d97706;font-weight:700;">Top {ts:.1f}</span>'
+            f'<div class="pbar-track"><div class="pbar-fill" style="width:{min(100,max(0,ts)):.1f}%;background:#d97706;"></div></div>'
+            f'{delta_pill(p.get("top_delta"))}'
             f'</div>'
             f'</div></div>'
         )
@@ -119,7 +142,7 @@ if "settings_msg" not in st.session_state:
 h1, h2 = st.columns([4.2, 1.3])
 with h1:
     st.title("Turning-Point Compass (TPC) v2")
-    st.caption("TradingView-style charts · 3-speed rotation · plain-English market guide")
+    st.caption("TradingView-style charts · daily briefing · 3-speed rotation · plain-English guide")
 with h2:
     st.write("")
     if st.button("Refresh Latest Data", type="primary", use_container_width=True):
@@ -128,7 +151,8 @@ with h2:
         st.rerun()
 
 core, heat = load_all(st.session_state.rc)
-verdict_head, verdict_body = build_verdict(core, heat)
+brief = build_daily_briefing(core, heat)
+checklist = build_trigger_checklist(core, heat)
 
 st.markdown(
     f"""<div class="tpc-fresh">
@@ -151,7 +175,16 @@ tab_ov, tab_ch, tab_pi, tab_gu, tab_st = st.tabs([
 
 # ------------------------------------------------------------------ TAB 1: OVERVIEW
 with tab_ov:
-    st.markdown(f"""<div class="tpc-verdict"><h3>{verdict_head}</h3><p>{verdict_body}</p></div>""", unsafe_allow_html=True)
+    st.markdown(
+        f"""<div class="tpc-brief">
+          <h3>Plain-English Daily Briefing</h3>
+          <p>{brief['intro']}</p>
+          <p><b>Big-Picture Verdict:</b> {brief['verdict']}</p>
+          <p><b>Under the Surface (TPC-Heat):</b> {brief['surface']}</p>
+          <p><b>Bottom Line / What to Watch Next:</b> {brief['bottom_line']}</p>
+        </div>""",
+        unsafe_allow_html=True,
+    )
 
     k1, k2, k3, k4 = st.columns(4)
     with k1:
@@ -160,10 +193,10 @@ with tab_ov:
         st.markdown(
             f"""<div class="tpc-card">
               <div class="tpc-lbl">TPC-Bottom (Rebound)</div>
-              <div class="tpc-val">{bval:.1f}</div>
+              <div class="tpc-val">{bval:.1f} {delta_pill(bdlt)}</div>
               <span class="tpc-badge {badge_cls(core['latest_bottom_status'])}">{core['latest_bottom_status']}</span>
               <div class="tpc-bar"><div style="width:{min(100,max(0,bval)):.1f}%;background:{bar_color('bottom',bval)};"></div></div>
-              <div class="tpc-sub">1d chg: <b>{bdlt:+.1f}</b> · Trigger &ge; 75</div>
+              <div class="tpc-sub">Prior: <b>{core['latest_bottom_prev']:.1f}</b> · Trigger &ge; 75</div>
             </div>""",
             unsafe_allow_html=True,
         )
@@ -173,10 +206,10 @@ with tab_ov:
         st.markdown(
             f"""<div class="tpc-card">
               <div class="tpc-lbl">TPC-Top (Fragility)</div>
-              <div class="tpc-val">{tval:.1f}</div>
+              <div class="tpc-val">{tval:.1f} {delta_pill(tdlt)}</div>
               <span class="tpc-badge {badge_cls(core['latest_top_status'])}">{core['latest_top_status']}</span>
               <div class="tpc-bar"><div style="width:{min(100,max(0,tval)):.1f}%;background:{bar_color('top',tval)};"></div></div>
-              <div class="tpc-sub">1d chg: <b>{tdlt:+.1f}</b> · Trigger &ge; 70</div>
+              <div class="tpc-sub">Prior: <b>{core['latest_top_prev']:.1f}</b> · Trigger &ge; 70</div>
             </div>""",
             unsafe_allow_html=True,
         )
@@ -202,6 +235,9 @@ with tab_ov:
             </div>""",
             unsafe_allow_html=True,
         )
+
+    st.subheader("Distance-to-Trigger Checklist")
+    st.dataframe(pd.DataFrame(checklist), use_container_width=True, hide_index=True)
 
     st.subheader("TPC-Heat 3-Speed Rotation & Drawdown From Peak")
     s1, s2, s3 = st.columns(3)
@@ -245,9 +281,9 @@ with tab_ov:
             unsafe_allow_html=True,
         )
 
-    left, right = st.columns([1.25, 1])
+    st.subheader("TPC-Matrix & Recent Regime Alerts Log (Last 15 Discrete Triggers)")
+    left, right = st.columns([1.05, 1.35])
     with left:
-        st.subheader("TPC-Matrix: Where Today Sits")
         active_q = core["matrix_name"]
         q_order = [
             ("Fragile / Caution", "Top &ge; 70, Bottom &lt; 75", "298d (4.5%) · 21d -0.37%"),
@@ -265,9 +301,7 @@ with tab_ov:
             )
         st.markdown(f'<div class="mat-grid">{"".join(cells_html)}</div>', unsafe_allow_html=True)
     with right:
-        st.subheader("What to Watch Next")
-        for title, body in WHAT_TO_WATCH:
-            st.markdown(f"- **{title}:** {body}")
+        st.dataframe(pd.DataFrame(core["recent_alerts"]), use_container_width=True, hide_index=True, height=280)
 
 # ------------------------------------------------------------------ TAB 2: CHARTS (TradingView LWC v4)
 with tab_ch:
@@ -275,10 +309,24 @@ with tab_ch:
 
 # ------------------------------------------------------------------ TAB 3: PILLARS & INDICATORS
 with tab_pi:
-    st.subheader("Live 6-Pillar Dual Reading (0–100 Causal Percentile)")
+    st.subheader("Live 6-Pillar Dual Reading (with 1-Day Delta Badges)")
     st.markdown(render_pillar_bars_html(core["pillar_rows"]), unsafe_allow_html=True)
     p_df = pd.DataFrame(core["pillar_rows"])
-    st.dataframe(p_df[["pillar", "bot_wt", "bot_score", "bot_status", "top_wt", "top_score", "top_status", "description"]], use_container_width=True, hide_index=True)
+    st.dataframe(p_df[["pillar", "bot_wt", "bot_score", "bot_delta", "bot_status", "top_wt", "top_score", "top_delta", "top_status", "description"]], use_container_width=True, hide_index=True)
+
+    st.subheader("TPC-Heat Top Movers (Top 5 Gainers & Bottom 5 Losers)")
+    mv = heat["movers"]
+    m1, m2 = st.columns(2)
+    with m1:
+        st.markdown("**High-Heat 40 — 1d Gainers / Losers**")
+        st.dataframe(pd.DataFrame(mv["high_heat"]["top_1d"] + mv["high_heat"]["bot_1d"]), use_container_width=True, hide_index=True)
+        st.markdown("**High-Heat 40 — 21d Gainers / Losers**")
+        st.dataframe(pd.DataFrame(mv["high_heat"]["top_21d"] + mv["high_heat"]["bot_21d"]), use_container_width=True, hide_index=True)
+    with m2:
+        st.markdown("**Defensive 40 — 1d Gainers / Losers**")
+        st.dataframe(pd.DataFrame(mv["defensive"]["top_1d"] + mv["defensive"]["bot_1d"]), use_container_width=True, hide_index=True)
+        st.markdown("**Defensive 40 — 21d Gainers / Losers**")
+        st.dataframe(pd.DataFrame(mv["defensive"]["top_21d"] + mv["defensive"]["bot_21d"]), use_container_width=True, hide_index=True)
 
     st.subheader("All 32 Constituent Indicators (20 TPC-Bottom + 12 TPC-Top)")
     f1, f2 = st.columns([1.2, 2.5])

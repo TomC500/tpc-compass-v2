@@ -1,8 +1,12 @@
 """TPC-Web v2: Generates standalone 5-tab index.html powered by TradingView Lightweight Charts v4.2.1.
 
-Zero Plotly dependency — tiny, blazing fast, dynamic Y-axis auto-scale, independent panels
-with optional Link X-Axis Time toggle, fullscreen modal with ResizeObserver, cache-busting tags,
-3-speed TPC-Heat, Full Guide, and Settings panel.
+Includes:
+- Plain-English Daily Briefing (zero API key, 100% live data)
+- Distance-to-Trigger Checklist
+- 1-Day Delta Badges on TPC-Bottom, TPC-Top & every P1-P6 pillar
+- TPC-Heat Top Movers Table (Top 5 / Bottom 5 for 1d & 21d + DD63)
+- Recent Regime Alerts Log (last 15 discrete triggers with fwd 21d/63d)
+- TradingView LWC v4.2.1 charts (dynamic Y auto-scale, independent panels, fullscreen modal)
 """
 import argparse
 from datetime import datetime, timezone
@@ -21,7 +25,8 @@ from guide_content import (
     REAL_EXAMPLES,
     TOP_BANDS,
     WHAT_TO_WATCH,
-    build_verdict,
+    build_daily_briefing,
+    build_trigger_checklist,
 )
 from indicator_core import compute_tpc_core
 from tpc_heat import compute_tpc_heat
@@ -31,13 +36,13 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 def _badge_cls(status: str) -> str:
     s = (status or "").lower()
-    if s in ("extreme", "strong", "confirmed rotation (risk-off)", "broad liquidation"):
+    if s in ("extreme", "strong", "confirmed rotation (risk-off)", "broad liquidation", "triggered"):
         return "b-red"
-    if s in ("watch", "caution", "high", "elevated", "relief bounce in drawdown", "early rollover"):
+    if s in ("watch", "caution", "high", "elevated", "relief bounce in drawdown", "early rollover", "in drawdown"):
         return "b-amber"
-    if s in ("calm", "low", "true risk-on rally"):
+    if s in ("calm", "low", "true risk-on rally", "near highs", "aligned"):
         return "b-green"
-    if s in ("moderate", "mixed / chop"):
+    if s in ("moderate", "mixed / chop", "mixed"):
         return "b-blue"
     return "b-slate"
 
@@ -48,15 +53,44 @@ def _bar_color(side: str, val: float) -> str:
     return "#16a34a" if val < 50 else ("#d97706" if val < 75 else "#dc2626")
 
 
+def _delta_pill(d) -> str:
+    if d is None:
+        return "<span class='dlt dlt-flat'>0.0 pts</span>"
+    if d > 0:
+        return f"<span class='dlt dlt-up'>+{d:.1f} pts</span>"
+    if d < 0:
+        return f"<span class='dlt dlt-dn'>{d:.1f} pts</span>"
+    return "<span class='dlt dlt-flat'>0.0 pts</span>"
+
+
+def _movers_rows(top_list: list, bot_list: list) -> str:
+    parts = []
+    for tag, items in [("Top", top_list), ("Bot", bot_list)]:
+        for r in items:
+            c1 = "pos" if r["ret1d"] >= 0 else "neg"
+            c21 = "pos" if r["ret21d"] >= 0 else "neg"
+            t_badge = "b-green" if tag == "Top" else "b-red"
+            parts.append(
+                f"<tr>"
+                f"<td><span class='badge {t_badge}'>{tag}</span></td>"
+                f"<td><b>{htmllib.escape(r['ticker'])}</b></td>"
+                f"<td class='num {c1}'>{r['ret1d']:+.2f}%</td>"
+                f"<td class='num {c21}'>{r['ret21d']:+.2f}%</td>"
+                f"<td class='num'>{r['dd63']:.2f}%</td>"
+                f"</tr>"
+            )
+    return "".join(parts)
+
+
 def build_index_html(out_path=None, force_refresh=False):
     if out_path is None:
         out_path = os.path.join(BASE_DIR, "index.html")
     core = compute_tpc_core(force_refresh=force_refresh)
     heat = compute_tpc_heat(force_refresh=force_refresh)
-    verdict_head, verdict_body = build_verdict(core, heat)
+    brief = build_daily_briefing(core, heat)
+    checklist = build_trigger_checklist(core, heat)
     chart_payload = prepare_chart_payload(core, heat)
 
-    # Pure CSS/HTML horizontal bars for P1-P6
     pbar_parts = []
     for p in core["pillar_rows"]:
         bs = p["bot_score"] or 0
@@ -66,19 +100,47 @@ def build_index_html(out_path=None, force_refresh=False):
             f"<div><b>{htmllib.escape(p['pillar'])}</b></div>"
             f"<div>"
             f"<div class='pbar-line'><span class='pbar-lbl' style='color:#059669'>Bot {bs:.1f}</span>"
-            f"<div class='pbar-track'><div class='pbar-fill' style='width:{min(100,max(0,bs)):.1f}%;background:#059669'></div></div></div>"
+            f"<div class='pbar-track'><div class='pbar-fill' style='width:{min(100,max(0,bs)):.1f}%;background:#059669'></div></div>"
+            f"{_delta_pill(p.get('bot_delta'))}</div>"
             f"<div class='pbar-line'><span class='pbar-lbl' style='color:#d97706'>Top {ts:.1f}</span>"
-            f"<div class='pbar-track'><div class='pbar-fill' style='width:{min(100,max(0,ts)):.1f}%;background:#d97706'></div></div></div>"
+            f"<div class='pbar-track'><div class='pbar-fill' style='width:{min(100,max(0,ts)):.1f}%;background:#d97706'></div></div>"
+            f"{_delta_pill(p.get('top_delta'))}</div>"
             f"</div></div>"
         )
     pbar_html = "".join(pbar_parts)
 
     p_rows = "".join(
         f"<tr><td><b>{htmllib.escape(p['pillar'])}</b><br><span class='muted'>{htmllib.escape(p['description'])}</span></td>"
-        f"<td class='num'>{p['bot_wt']}</td><td class='num'><b>{p['bot_score']:.1f}</b> <span class='badge {_badge_cls(p['bot_status'])}'>{p['bot_status']}</span></td>"
-        f"<td class='num'>{p['top_wt']}</td><td class='num'><b>{p['top_score']:.1f}</b> <span class='badge {_badge_cls(p['top_status'])}'>{p['top_status']}</span></td></tr>"
+        f"<td class='num'>{p['bot_wt']}</td><td class='num'><b>{p['bot_score']:.1f}</b> {_delta_pill(p.get('bot_delta'))} <span class='badge {_badge_cls(p['bot_status'])}'>{p['bot_status']}</span></td>"
+        f"<td class='num'>{p['top_wt']}</td><td class='num'><b>{p['top_score']:.1f}</b> {_delta_pill(p.get('top_delta'))} <span class='badge {_badge_cls(p['top_status'])}'>{p['top_status']}</span></td></tr>"
         for p in core["pillar_rows"]
     )
+
+    chk_rows = "".join(
+        f"<tr><td><b>{htmllib.escape(r['metric'])}</b></td>"
+        f"<td class='num'>{htmllib.escape(r['current'])}</td>"
+        f"<td class='num'>{htmllib.escape(r['threshold'])}</td>"
+        f"<td><span class='badge {_badge_cls(r['status'])}'>{htmllib.escape(r['status'])}</span></td>"
+        f"<td class='muted'>{htmllib.escape(r['distance'])}</td></tr>"
+        for r in checklist
+    )
+
+    alert_rows = "".join(
+        f"<tr><td class='mono'>{htmllib.escape(a['date'])}</td>"
+        f"<td><b>{htmllib.escape(a['signal'])}</b></td>"
+        f"<td class='num'>{a['score']:.1f}</td>"
+        f"<td class='num'>{a['spx']:,.2f}</td>"
+        f"<td class='num'>{htmllib.escape(a['fwd_21d'])}</td>"
+        f"<td class='num'>{htmllib.escape(a['fwd_63d'])}</td></tr>"
+        for a in core["recent_alerts"]
+    )
+
+    mv = heat["movers"]
+    mv_hh_1d = _movers_rows(mv["high_heat"]["top_1d"], mv["high_heat"]["bot_1d"])
+    mv_hh_21d = _movers_rows(mv["high_heat"]["top_21d"], mv["high_heat"]["bot_21d"])
+    mv_df_1d = _movers_rows(mv["defensive"]["top_1d"], mv["defensive"]["bot_1d"])
+    mv_df_21d = _movers_rows(mv["defensive"]["top_21d"], mv["defensive"]["bot_21d"])
+
     ind_row_parts = []
     for r in core["indicator_rows"]:
         raw_s = "" if r["raw"] is None else f"{r['raw']:.3f}"
@@ -155,6 +217,7 @@ html,body{{margin:0;padding:0;max-width:100%;overflow-x:hidden;background:#f8faf
 .wrap{{width:100%;max-width:1260px;margin:0 auto;padding:22px 16px 56px;overflow-x:hidden}}
 h1{{margin:0 0 4px;font-size:26px;letter-spacing:-0.02em}}
 h2{{margin:0 0 10px;font-size:17.5px;letter-spacing:-0.01em}}
+h3{{margin:0 0 8px;font-size:15px}}
 .sub{{margin:0 0 12px;color:#475569;font-size:13.5px}}
 .fresh{{background:#f1f5f9;border:1px solid #cbd5e1;border-radius:12px;padding:10px 14px;font-size:12.8px;color:#334155;margin-bottom:14px;line-height:1.5}}
 .tabs{{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;border-bottom:1px solid #cbd5e1;padding-bottom:8px}}
@@ -162,19 +225,22 @@ h2{{margin:0 0 10px;font-size:17.5px;letter-spacing:-0.01em}}
 .tab-btn:hover{{background:#e2e8f0;color:#0f172a}}
 .tab-btn.active{{background:#0f172a;color:#fff}}
 .panel{{display:none;width:100%;max-width:100%}}.panel.active{{display:block}}
-.verdict{{background:linear-gradient(135deg,#ffffff 0%,#eef2ff 100%);border:1px solid #cbd5e1;border-radius:16px;padding:18px 20px;margin-bottom:16px}}
-.verdict h3{{margin:0 0 6px;font-size:19px}}.verdict p{{margin:0;color:#334155;font-size:14.5px}}
+.brief{{background:linear-gradient(135deg,#ffffff 0%,#eef2ff 100%);border:1px solid #c7d2fe;border-radius:16px;padding:18px 20px;margin-bottom:16px}}
+.brief h3{{margin:0 0 8px;font-size:18.5px}}.brief p{{margin:0 0 8px;color:#334155;font-size:14px}}.brief p:last-child{{margin-bottom:0}}
 .kpis{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}}
 .speeds{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}}
 @media(max-width:920px){{.kpis{{grid-template-columns:repeat(2,1fr)}}.speeds{{grid-template-columns:1fr}}}}
 @media(max-width:520px){{.kpis{{grid-template-columns:1fr}}}}
 .kpi{{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:15px 16px}}
 .lbl{{font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.04em}}
-.val{{font-size:27px;font-weight:800;margin:4px 0;line-height:1.1;font-variant-numeric:tabular-nums}}
+.val{{font-size:27px;font-weight:800;margin:4px 0;line-height:1.1;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:8px;flex-wrap:wrap}}
 .val-sm{{font-size:18px;font-weight:800;margin:6px 0 4px;line-height:1.18}}
 .bar{{height:8px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin:10px 0 6px}}.bar>div{{height:100%;border-radius:999px}}
-.badge{{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700}}
+.badge{{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap}}
 .b-green{{background:#dcfce7;color:#166534}}.b-amber{{background:#fef3c7;color:#92400e}}.b-red{{background:#fee2e2;color:#991b1b}}.b-blue{{background:#dbeafe;color:#1e40af}}.b-slate{{background:#e2e8f0;color:#334155}}
+.dlt{{font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;white-space:nowrap}}
+.dlt-up{{background:#dcfce7;color:#166534}}.dlt-dn{{background:#fee2e2;color:#991b1b}}.dlt-flat{{background:#e2e8f0;color:#475569}}
+.pos{{color:#059669;font-weight:600}}.neg{{color:#dc2626;font-weight:600}}
 .card{{width:100%;max-width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:18px;margin-bottom:16px;overflow-x:hidden}}
 .grid2{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}
 @media(max-width:860px){{.grid2{{grid-template-columns:1fr}}}}
@@ -188,8 +254,8 @@ h2{{margin:0 0 10px;font-size:17.5px;letter-spacing:-0.01em}}
 .pbar-fill{{height:100%;border-radius:999px}}
 .muted{{color:#64748b;font-size:12.2px;line-height:1.45}}.mono{{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}}
 .tbl-scroll{{width:100%;overflow-x:auto}}
-table{{border-collapse:collapse;width:100%;font-size:13px}}th,td{{text-align:left;padding:9px 10px;border-bottom:1px solid #eef2f6;vertical-align:top}}
-th{{font-size:11.5px;color:#64748b;text-transform:uppercase;white-space:nowrap}}.num{{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}}
+table{{border-collapse:collapse;width:100%;font-size:12.8px}}th,td{{text-align:left;padding:8px 9px;border-bottom:1px solid #eef2f6;vertical-align:top}}
+th{{font-size:11px;color:#64748b;text-transform:uppercase;white-space:nowrap}}.num{{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}}
 textarea,input[type=text],select{{width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:9px 10px;font:13.5px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#fbfcfd;color:#0f172a}}
 textarea{{min-height:150px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical}}
 .btn-row{{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;align-items:center}}
@@ -206,7 +272,7 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
 <body>
 <div class="wrap">
   <h1>Turning-Point Compass (TPC) v2</h1>
-  <p class="sub">TradingView-style charts · 3-speed rotation · plain-English market guide.</p>
+  <p class="sub">TradingView-style charts · daily briefing · 3-speed rotation · plain-English guide.</p>
 
   <div class="fresh">
     <b>Data Freshness:</b> Latest Market Close: <b>{core['latest_date']}</b> (S&amp;P 500 <b>{core['latest_spx']:,.2f}</b>, {core['latest_spx_chg']:+.2f}%) &nbsp;·&nbsp;
@@ -226,24 +292,28 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
 
   <!-- TAB 1: OVERVIEW -->
   <section class="panel active" id="tab-ov">
-    <div class="verdict">
-      <h3>{htmllib.escape(verdict_head)}</h3>
-      <p>{htmllib.escape(verdict_body)}</p>
+    <div class="brief">
+      <h3>Plain-English Daily Briefing</h3>
+      <p>{htmllib.escape(brief['intro'])}</p>
+      <p><b>Big-Picture Verdict:</b> {htmllib.escape(brief['verdict'])}</p>
+      <p><b>Under the Surface (TPC-Heat):</b> {htmllib.escape(brief['surface'])}</p>
+      <p><b>Bottom Line / What to Watch Next:</b> {htmllib.escape(brief['bottom_line'])}</p>
     </div>
+
     <div class="kpis">
       <div class="kpi">
         <div class="lbl">TPC-Bottom (Rebound)</div>
-        <div class="val">{bval:.1f}</div>
+        <div class="val">{bval:.1f} {_delta_pill(bdlt)}</div>
         <span class="badge {_badge_cls(core['latest_bottom_status'])}">{core['latest_bottom_status']}</span>
         <div class="bar"><div style="width:{min(100,max(0,bval)):.1f}%;background:{_bar_color('bottom',bval)}"></div></div>
-        <div class="muted">1d chg: <b>{bdlt:+.1f}</b> · Trigger ≥ 75</div>
+        <div class="muted">Prior: <b>{core['latest_bottom_prev']:.1f}</b> · Trigger ≥ 75</div>
       </div>
       <div class="kpi">
         <div class="lbl">TPC-Top (Fragility)</div>
-        <div class="val">{tval:.1f}</div>
+        <div class="val">{tval:.1f} {_delta_pill(tdlt)}</div>
         <span class="badge {_badge_cls(core['latest_top_status'])}">{core['latest_top_status']}</span>
         <div class="bar"><div style="width:{min(100,max(0,tval)):.1f}%;background:{_bar_color('top',tval)}"></div></div>
-        <div class="muted">1d chg: <b>{tdlt:+.1f}</b> · Trigger ≥ 70</div>
+        <div class="muted">Prior: <b>{core['latest_top_prev']:.1f}</b> · Trigger ≥ 70</div>
       </div>
       <div class="kpi">
         <div class="lbl">TPC-Matrix Quadrant</div>
@@ -257,6 +327,16 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
         <span class="badge {_badge_cls(hs)}">Risk-Off {heat['risk_off_pct']:.1f}/100</span>
         <div class="bar"><div style="width:{min(100,max(0,heat['risk_off_pct'])):.1f}%;background:#0284c7"></div></div>
         <div class="muted">HH DD63: <b>{heat['hh_dd63']:.1f}%</b> · Ratio DD63: <b>{heat['ratio_dd63']:.1f}%</b></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Distance-to-Trigger Checklist</h2>
+      <div class="tbl-scroll">
+        <table>
+          <thead><tr><th>Threshold</th><th class="num">Current</th><th class="num">Target</th><th>Status</th><th>Distance / Alignment</th></tr></thead>
+          <tbody>{chk_rows}</tbody>
+        </table>
       </div>
     </div>
 
@@ -294,10 +374,17 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
       <div class="card">
         <h2>TPC-Matrix: Where Today Sits</h2>
         <div class="mat-grid">{mat_cells}</div>
+        <h3 style="margin-top:16px">What to Watch Next</h3>
+        <ul>{watch_li}</ul>
       </div>
       <div class="card">
-        <h2>What to Watch Next</h2>
-        <ul>{watch_li}</ul>
+        <h2>Recent Regime Alerts Log (Last 15 Triggers)</h2>
+        <div class="tbl-scroll">
+          <table>
+            <thead><tr><th>Date</th><th>Signal</th><th class="num">Score</th><th class="num">SPX</th><th class="num">Fwd 21d</th><th class="num">Fwd 63d</th></tr></thead>
+            <tbody>{alert_rows}</tbody>
+          </table>
+        </div>
       </div>
     </div>
   </section>
@@ -310,7 +397,7 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
   <!-- TAB 3: PILLARS & INDICATORS -->
   <section class="panel" id="tab-pi">
     <div class="card">
-      <h2>Live 6-Pillar Dual Reading (0–100 Causal Percentile)</h2>
+      <h2>Live 6-Pillar Dual Reading (with 1-Day Delta Badges)</h2>
       <div style="margin-bottom:14px">{pbar_html}</div>
       <div class="tbl-scroll">
         <table>
@@ -319,6 +406,25 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
         </table>
       </div>
     </div>
+
+    <div class="card">
+      <h2>TPC-Heat Top Movers (Top 5 Gainers &amp; Bottom 5 Losers)</h2>
+      <div class="grid2">
+        <div>
+          <h3>High-Heat 40 — 1d Movers</h3>
+          <div class="tbl-scroll"><table><thead><tr><th>Rank</th><th>Ticker</th><th class="num">1d %</th><th class="num">21d %</th><th class="num">DD63</th></tr></thead><tbody>{mv_hh_1d}</tbody></table></div>
+          <h3 style="margin-top:14px">High-Heat 40 — 21d Movers</h3>
+          <div class="tbl-scroll"><table><thead><tr><th>Rank</th><th>Ticker</th><th class="num">1d %</th><th class="num">21d %</th><th class="num">DD63</th></tr></thead><tbody>{mv_hh_21d}</tbody></table></div>
+        </div>
+        <div>
+          <h3>Defensive 40 — 1d Movers</h3>
+          <div class="tbl-scroll"><table><thead><tr><th>Rank</th><th>Ticker</th><th class="num">1d %</th><th class="num">21d %</th><th class="num">DD63</th></tr></thead><tbody>{mv_df_1d}</tbody></table></div>
+          <h3 style="margin-top:14px">Defensive 40 — 21d Movers</h3>
+          <div class="tbl-scroll"><table><thead><tr><th>Rank</th><th>Ticker</th><th class="num">1d %</th><th class="num">21d %</th><th class="num">DD63</th></tr></thead><tbody>{mv_df_21d}</tbody></table></div>
+        </div>
+      </div>
+    </div>
+
     <div class="card">
       <h2>All 32 Constituent Indicators (20 TPC-Bottom + 12 TPC-Top)</h2>
       <div class="filter-row">
@@ -418,7 +524,6 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
 <script>{charts_js(chart_payload)}</script>
 <script>
 (function() {{
-  // Tabs
   const btns = document.querySelectorAll(".tab-btn");
   const panels = document.querySelectorAll(".panel");
   btns.forEach(btn => {{
@@ -433,7 +538,6 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
     }});
   }});
 
-  // Indicator filter/search
   const sideSel = document.getElementById("sideFilter");
   const indSearch = document.getElementById("indSearch");
   const rows = Array.from(document.querySelectorAll("#indTable tbody tr"));
@@ -449,7 +553,6 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
   sideSel.addEventListener("change", filterInds);
   indSearch.addEventListener("input", filterInds);
 
-  // Settings JSON exporter
   const META = {meta_json};
   const hhBox = document.getElementById("hhBox");
   const defBox = document.getElementById("defBox");
@@ -516,7 +619,7 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Build standalone TPC-Web v2 index.html (TradingView LWC v4).")
+    parser = argparse.ArgumentParser(description="Build standalone TPC-Web v2 index.html.")
     parser.add_argument("--force-refresh", action="store_true", help="Bypass 15-min cache and fetch fresh Yahoo Finance data.")
     args = parser.parse_args()
     p = build_index_html(force_refresh=args.force_refresh)

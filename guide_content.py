@@ -1,4 +1,4 @@
-"""Shared plain-English interpretation text, verdict builder, and guide data for TPC v2."""
+"""Shared plain-English briefing, trigger checklist, verdict builder, and guide data for TPC v2."""
 
 
 def build_verdict(core: dict, heat: dict) -> tuple[str, str]:
@@ -45,11 +45,117 @@ def build_verdict(core: dict, heat: dict) -> tuple[str, str]:
     return head, f"{s1} {s2}"
 
 
+def build_daily_briefing(core: dict, heat: dict) -> dict:
+    """Deterministic, 100% live-number-driven Plain-English Daily Briefing (zero API key)."""
+    bot = core["latest_bottom"]
+    top = core["latest_top"]
+    bd = bot - core["latest_bottom_prev"]
+    td = top - core["latest_top_prev"]
+    mat = core["matrix_name"]
+    hsig = heat["signal_name"]
+
+    # Identify leading pillar on each side dynamically
+    prows = core["pillar_rows"]
+    lead_bot = max(prows, key=lambda r: r["bot_score"] if r["bot_score"] is not None else -1)
+    lead_top = max(prows, key=lambda r: r["top_score"] if r["top_score"] is not None else -1)
+
+    intro = (
+        "The Turning-Point Compass tracks six cross-asset pillars (credit, volatility, correlation, rates, breadth, "
+        "and global macro) plus a live 40-vs-40 growth-vs-defensive stock basket to flag washed-out bottoms and fragile tops."
+    )
+
+    verdict = (
+        f"As of the {core['latest_date']} close (S&P 500 {core['latest_spx']:,.2f}, {core['latest_spx_chg']:+.2f}%), "
+        f"the market sits in {mat}. TPC-Bottom is {bot:.1f} ({core['latest_bottom_status']}, {bd:+.1f} pts vs. prior close), "
+        f"led by {lead_bot['pillar']} at {lead_bot['bot_score']:.1f}; TPC-Top is {top:.1f} ({core['latest_top_status']}, {td:+.1f} pts), "
+        f"with {lead_top['pillar']} highest at {lead_top['top_score']:.1f}."
+    )
+
+    surface = (
+        f"Under the surface, TPC-Heat reads '{hsig}'. Today's 1-day pulse shows High-Heat {heat['hh_1d']:+.2f}% vs. Defensive {heat['def_1d']:+.2f}% "
+        f"(spread {heat['spread_1d']:+.2f}%; 5d ratio ROC {heat['roc5']:+.2f}%). Over tactical 10d/21d windows, the ratio moved "
+        f"{heat['roc10']:+.2f}% / {heat['roc21']:+.2f}%. Structurally, the 42d/63d ratio is {heat['roc42']:+.2f}% / {heat['roc63']:+.2f}%, "
+        f"and High-Heat remains {heat['hh_dd63']:.2f}% below its 63-day high (HH/Def ratio {heat['ratio_dd63']:.2f}% off its peak)."
+    )
+
+    gap_b75 = max(0.0, 75.0 - bot)
+    gap_t70 = max(0.0, 70.0 - top)
+    if mat == "Rebound Zone":
+        bottom_line = (
+            f"Rebound watch is active. A move to Extreme (90+) is {max(0.0, 90.0 - bot):.1f} pts away; "
+            f"watch whether TPC-Heat turns from selling into stabilization before leaning aggressively."
+        )
+    elif mat == "Fragile / Caution":
+        bottom_line = (
+            f"Caution is active. Keep an eye on whether TPC-Top pushes toward Extreme (85+, {max(0.0, 85.0 - top):.1f} pts away) "
+            f"and whether High-Heat breaks below recent support."
+        )
+    else:
+        bottom_line = (
+            f"No extreme trigger is firing today. TPC-Bottom needs +{gap_b75:.1f} pts to enter the 75+ Rebound Zone, "
+            f"while TPC-Top needs +{gap_t70:.1f} pts to trigger the 70+ Caution Zone. For TPC-Heat to shift back to a True Risk-On Rally, "
+            f"42d/63d ratio momentum needs to turn positive and High-Heat needs to reclaim its peak drawdown (currently {heat['hh_dd63']:.2f}%)."
+        )
+
+    return {
+        "intro": intro,
+        "verdict": verdict,
+        "surface": surface,
+        "bottom_line": bottom_line,
+    }
+
+
+def build_trigger_checklist(core: dict, heat: dict) -> list[dict]:
+    """Exact distance-to-threshold checklist rows for Overview."""
+    bot = core["latest_bottom"]
+    top = core["latest_top"]
+    rows = []
+
+    def _dist_row(label: str, current: float, target: float, unit: str = "pts"):
+        diff = target - current
+        if diff <= 0:
+            return {"metric": label, "current": f"{current:.1f}", "threshold": f"≥ {target:.0f}", "status": "TRIGGERED", "distance": f"{abs(diff):.1f} {unit} past"}
+        return {"metric": label, "current": f"{current:.1f}", "threshold": f"≥ {target:.0f}", "status": "Below", "distance": f"{diff:.1f} {unit} away"}
+
+    rows.append(_dist_row("TPC-Bottom → Watch", bot, 75))
+    rows.append(_dist_row("TPC-Bottom → Strong", bot, 80))
+    rows.append(_dist_row("TPC-Bottom → Extreme", bot, 90))
+    rows.append(_dist_row("TPC-Top → Caution", top, 65))
+    rows.append(_dist_row("TPC-Top → Fragile", top, 70))
+    rows.append(_dist_row("TPC-Top → Extreme", top, 85))
+
+    # Timeframe alignment check for TPC-Heat
+    signs = [
+        ("1d", heat["spread_1d"]),
+        ("5d", heat["roc5"]),
+        ("21d", heat["roc21"]),
+        ("42d", heat["roc42"]),
+        ("63d", heat["roc63"]),
+    ]
+    pos_cnt = sum(1 for _, v in signs if v >= 0)
+    align_str = " / ".join(f"{k}:{'+' if v >= 0 else '−'}" for k, v in signs)
+    rows.append({
+        "metric": "TPC-Heat High-Heat DD63 / DD126",
+        "current": f"{heat['hh_dd63']:.1f}% / {heat['hh_dd126']:.1f}%",
+        "threshold": "> -8.0%",
+        "status": "In Drawdown" if heat["hh_dd63"] <= -8.0 else "Near Highs",
+        "distance": f"Ratio DD63: {heat['ratio_dd63']:.1f}%",
+    })
+    rows.append({
+        "metric": "TPC-Heat Horizon Agreement",
+        "current": f"{pos_cnt}/5 positive",
+        "threshold": "5/5 aligned",
+        "status": "Aligned" if pos_cnt in (0, 5) else "Mixed",
+        "distance": align_str,
+    })
+    return rows
+
+
 WHAT_TO_WATCH = [
     ("TPC-Bottom crossing 75+", "Marks broad fear/washout across volatility, correlation, credit, and breadth (strongest at 90+ Extreme)."),
     ("TPC-Top crossing 70+", "Marks rising macro fragility, narrow leadership, or complacency (watch 75+ High and 85+ Extreme closely)."),
-    ("TPC-Heat flipping to True Rotation", "When High-Heat 40 turns negative over 21d while Defensive 40 stays flat or positive—classic stealth de-risking."),
-    ("TPC-Heat flipping to Broad Liquidation", "When both High-Heat and Defensive fall together—typically confirms systemic V-bottom stress."),
+    ("TPC-Heat flipping to Confirmed Rotation", "When High-Heat turns negative across tactical + structural windows while Defensive stays flat or positive."),
+    ("TPC-Heat flipping to Broad Liquidation", "When both High-Heat and Defensive fall sharply together—typically confirms systemic V-bottom stress."),
 ]
 
 BOTTOM_BANDS = [
@@ -80,10 +186,11 @@ MATRIX_QUADRANTS = [
 ]
 
 HEAT_REGIMES = [
-    ("Risk-On Rally", "High-Heat >= 0% and leads Defensive", "Healthy speculative risk appetite pushing growth/AI/high-beta higher."),
-    ("Defensive Lead", "Both >= 0%, Defensive > High-Heat", "Market still climbing, but investors quietly favor staples/utilities/healthcare."),
-    ("True Rotation", "High-Heat < 0%, Defensive >= 0%", "Pre-drop caution: growth sold while defensive shelters hold green."),
-    ("Broad Liquidation", "Both < 0%", "Systemic risk-off selling everything together—often lines up with TPC-Bottom spikes."),
+    ("True Risk-On Rally", "10d/21d & 42d/63d positive near highs", "Broad speculative leadership with healthy trend."),
+    ("Relief Bounce in Drawdown", "10d/21d positive, BUT 42d/63d negative or DD63 <= -8%", "Short-term rebound inside a deeper pullback."),
+    ("Early Rollover", "5d/10d negative while 42d/63d still positive", "Early warning of momentum cooling."),
+    ("Confirmed Rotation (Risk-Off)", "High-Heat < 0%, Defensive >= 0%", "Active defensive rotation out of high-beta names."),
+    ("Broad Liquidation", "Both falling sharply together", "Systemic risk-off selling often aligning with TPC-Bottom spikes."),
 ]
 
 REAL_EXAMPLES = [

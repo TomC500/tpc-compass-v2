@@ -462,6 +462,36 @@ def compute_tpc_heat(force_refresh: bool = False, force_rebalance: bool = False,
         hh_dd63, breadth_def_42,
     )
 
+    def _build_movers(ticks: list[str]) -> dict:
+        rows = []
+        for t in ticks:
+            s = prices[t].dropna()
+            if len(s) < 64:
+                continue
+            r1 = float((s.iloc[-1] / s.iloc[-2] - 1.0) * 100.0)
+            r21 = float((s.iloc[-1] / s.iloc[-22] - 1.0) * 100.0)
+            pk63 = float(s.tail(63).max())
+            dd63 = float((s.iloc[-1] / pk63 - 1.0) * 100.0) if pk63 > 0 else 0.0
+            rows.append({
+                "ticker": t,
+                "ret1d": round(r1, 2),
+                "ret21d": round(r21, 2),
+                "dd63": round(dd63, 2),
+            })
+        by_1d = sorted(rows, key=lambda x: x["ret1d"], reverse=True)
+        by_21d = sorted(rows, key=lambda x: x["ret21d"], reverse=True)
+        return {
+            "top_1d": by_1d[:5],
+            "bot_1d": list(reversed(by_1d[-5:])),
+            "top_21d": by_21d[:5],
+            "bot_21d": list(reversed(by_21d[-5:])),
+        }
+
+    movers = {
+        "high_heat": _build_movers(hh_ticks),
+        "defensive": _build_movers(df_ticks),
+    }
+
     return {
         "as_of": str(prices.index.max().date()),
         "baskets_as_of": baskets.get("as_of", str(prices.index.max().date())),
@@ -515,6 +545,7 @@ def compute_tpc_heat(force_refresh: bool = False, force_rebalance: bool = False,
         "bot_hh_21d": hh_21_all.dropna().nsmallest(5).round(2).to_dict(),
         "top_def_21d": def_21_all.dropna().nlargest(5).round(2).to_dict(),
         "baskets": baskets,
+        "movers": movers,
     }
 
 

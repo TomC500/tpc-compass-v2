@@ -412,12 +412,17 @@ def compute_tpc_core(force_refresh=False) -> dict:
     }).loc[vstart:].dropna(subset=["TPC_Bottom", "TPC_Top"])
 
     dt = df.index[-1]
+    dt_prev = df.index[-2] if len(df) >= 2 else dt
     mat_name, mat_desc = tpc_matrix(df["TPC_Bottom"].iloc[-1], df["TPC_Top"].iloc[-1])
 
     pillar_rows = []
     for k in ["P1_Credit", "P2_Vol", "P3_Corr", "P4_Rates", "P5_Breadth", "P6_Cross"]:
         bv = vb_p.loc[dt, k]
+        bv_p = vb_p.loc[dt_prev, k]
         tv = fr_p.loc[dt, k]
+        tv_p = fr_p.loc[dt_prev, k]
+        b_delta = (float(bv) - float(bv_p)) if (pd.notna(bv) and pd.notna(bv_p)) else None
+        t_delta = (float(tv) - float(tv_p)) if (pd.notna(tv) and pd.notna(tv_p)) else None
         pillar_rows.append({
             "key": k,
             "pillar": PILLAR_TAGS[k],
@@ -425,12 +430,52 @@ def compute_tpc_core(force_refresh=False) -> dict:
             "bot_wt": f"{int(round(VBOT_WEIGHTS[k]*100))}%",
             "bot_wt_num": round(VBOT_WEIGHTS[k] * 100, 1),
             "bot_score": round(float(bv), 1) if pd.notna(bv) else None,
+            "bot_prev": round(float(bv_p), 1) if pd.notna(bv_p) else None,
+            "bot_delta": round(b_delta, 1) if b_delta is not None else None,
             "bot_status": bottom_status(bv),
             "top_wt": f"{int(round(FRAG_WEIGHTS[k]*100))}%",
             "top_wt_num": round(FRAG_WEIGHTS[k] * 100, 1),
             "top_score": round(float(tv), 1) if pd.notna(tv) else None,
+            "top_prev": round(float(tv_p), 1) if pd.notna(tv_p) else None,
+            "top_delta": round(t_delta, 1) if t_delta is not None else None,
             "top_status": top_status(tv),
         })
+
+    # Recent discrete regime trigger alerts (15-trading-day cooldown per side)
+    n_rows = len(df)
+    spx_vals = df["SPX"].values
+    bot_vals = df["TPC_Bottom"].values
+    top_vals = df["TPC_Top"].values
+    idx_dates = df.index
+    alerts = []
+    last_bot_i = -999
+    last_top_i = -999
+    for i in range(1, n_rows):
+        if bot_vals[i] >= 75.0 and bot_vals[i - 1] < 75.0 and (i - last_bot_i) >= 15:
+            last_bot_i = i
+            f21 = f"{(spx_vals[i + 21] / spx_vals[i] - 1.0) * 100.0:+.2f}%" if (i + 21) < n_rows else "Pending"
+            f63 = f"{(spx_vals[i + 63] / spx_vals[i] - 1.0) * 100.0:+.2f}%" if (i + 63) < n_rows else "Pending"
+            alerts.append({
+                "date": str(idx_dates[i].date()),
+                "signal": "TPC-Bottom ≥75 (Rebound)",
+                "score": round(float(bot_vals[i]), 1),
+                "spx": round(float(spx_vals[i]), 2),
+                "fwd_21d": f21,
+                "fwd_63d": f63,
+            })
+        if top_vals[i] >= 70.0 and top_vals[i - 1] < 70.0 and (i - last_top_i) >= 15:
+            last_top_i = i
+            f21 = f"{(spx_vals[i + 21] / spx_vals[i] - 1.0) * 100.0:+.2f}%" if (i + 21) < n_rows else "Pending"
+            f63 = f"{(spx_vals[i + 63] / spx_vals[i] - 1.0) * 100.0:+.2f}%" if (i + 63) < n_rows else "Pending"
+            alerts.append({
+                "date": str(idx_dates[i].date()),
+                "signal": "TPC-Top ≥70 (Caution)",
+                "score": round(float(top_vals[i]), 1),
+                "spx": round(float(spx_vals[i]), 2),
+                "fwd_21d": f21,
+                "fwd_63d": f63,
+            })
+    recent_alerts = list(reversed(alerts[-15:]))
 
     return {
         "df": df,
@@ -451,6 +496,7 @@ def compute_tpc_core(force_refresh=False) -> dict:
         "matrix_desc": mat_desc,
         "pillar_rows": pillar_rows,
         "indicator_rows": indicator_rows,
+        "recent_alerts": recent_alerts,
     }
 
 
