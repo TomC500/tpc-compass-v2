@@ -8,6 +8,8 @@ Features:
 - TPC-Heat Top Movers (Top 5 / Bottom 5 for 1d & 21d + DD63)
 - Recent Regime Alerts Log (last 15 discrete triggers with fwd 21d/63d)
 """
+import math
+
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
@@ -89,39 +91,64 @@ def badge_cls(status: str) -> str:
     return "b-slate"
 
 
-def bar_color(side: str, val: float) -> str:
+def _is_num(v) -> bool:
+    if v is None:
+        return False
+    try:
+        return math.isfinite(float(v))
+    except (TypeError, ValueError):
+        return False
+
+
+def _fmt(v, spec: str = ".1f", suffix: str = "", fallback: str = "—") -> str:
+    if not _is_num(v):
+        return fallback
+    return f"{float(v):{spec}}{suffix}"
+
+
+def _clamp_pct(v) -> float:
+    if not _is_num(v):
+        return 0.0
+    return min(100.0, max(0.0, float(v)))
+
+
+def bar_color(side: str, val) -> str:
+    if not _is_num(val):
+        return "#94a3b8"
+    fv = float(val)
     if side == "bottom":
-        return "#16a34a" if val < 50 else ("#d97706" if val < 75 else "#059669")
-    return "#16a34a" if val < 50 else ("#d97706" if val < 75 else "#dc2626")
+        return "#16a34a" if fv < 50 else ("#d97706" if fv < 75 else "#059669")
+    return "#16a34a" if fv < 50 else ("#d97706" if fv < 75 else "#dc2626")
 
 
-def delta_pill(d: float | None) -> str:
-    if d is None:
-        return '<span class="dlt dlt-flat">0.0 pts</span>'
-    if d > 0:
-        return f'<span class="dlt dlt-up">+{d:.1f} pts</span>'
-    if d < 0:
-        return f'<span class="dlt dlt-dn">{d:.1f} pts</span>'
+def delta_pill(d) -> str:
+    if not _is_num(d):
+        return '<span class="dlt dlt-flat">—</span>'
+    fv = float(d)
+    if fv > 0:
+        return f'<span class="dlt dlt-up">+{fv:.1f} pts</span>'
+    if fv < 0:
+        return f'<span class="dlt dlt-dn">{fv:.1f} pts</span>'
     return '<span class="dlt dlt-flat">0.0 pts</span>'
 
 
 def render_pillar_bars_html(pillar_rows: list) -> str:
     out = []
     for p in pillar_rows:
-        bs = p["bot_score"] or 0
-        ts = p["top_score"] or 0
+        bs = p.get("bot_score")
+        ts = p.get("top_score")
         out.append(
             f'<div class="pbar-row">'
-            f'<div><b>{p["pillar"]}</b></div>'
+            f'<div><b>{p.get("pillar") or "—"}</b></div>'
             f'<div>'
             f'<div style="display:flex;align-items:center;gap:8px;font-size:12px;margin:2px 0;">'
-            f'<span style="width:58px;color:#059669;font-weight:700;">Bot {bs:.1f}</span>'
-            f'<div class="pbar-track"><div class="pbar-fill" style="width:{min(100,max(0,bs)):.1f}%;background:#059669;"></div></div>'
+            f'<span style="width:58px;color:#059669;font-weight:700;">Bot {_fmt(bs, ".1f")}</span>'
+            f'<div class="pbar-track"><div class="pbar-fill" style="width:{_clamp_pct(bs):.1f}%;background:#059669;"></div></div>'
             f'{delta_pill(p.get("bot_delta"))}'
             f'</div>'
             f'<div style="display:flex;align-items:center;gap:8px;font-size:12px;margin:2px 0;">'
-            f'<span style="width:58px;color:#d97706;font-weight:700;">Top {ts:.1f}</span>'
-            f'<div class="pbar-track"><div class="pbar-fill" style="width:{min(100,max(0,ts)):.1f}%;background:#d97706;"></div></div>'
+            f'<span style="width:58px;color:#d97706;font-weight:700;">Top {_fmt(ts, ".1f")}</span>'
+            f'<div class="pbar-track"><div class="pbar-fill" style="width:{_clamp_pct(ts):.1f}%;background:#d97706;"></div></div>'
             f'{delta_pill(p.get("top_delta"))}'
             f'</div>'
             f'</div></div>'
@@ -156,7 +183,7 @@ checklist = build_trigger_checklist(core, heat)
 
 st.markdown(
     f"""<div class="tpc-fresh">
-    <b>Data Freshness:</b> Latest Market Close: <b>{core['latest_date']}</b> (S&amp;P 500 <b>{core['latest_spx']:,.2f}</b>, {core['latest_spx_chg']:+.2f}%) &nbsp;·&nbsp;
+    <b>Data Freshness:</b> Latest Market Close: <b>{core['latest_date']}</b> (S&amp;P 500 <b>{_fmt(core.get('latest_spx'), ',.2f')}</b>, {_fmt(core.get('latest_spx_chg'), '+.2f', '%')}) &nbsp;·&nbsp;
     Fetched: <b>{core['fetched_at_et']}</b> ({core['fetched_at_utc']}) &nbsp;·&nbsp;
     Active Pillars: <b>{core['latest_active']} / 6</b> &nbsp;·&nbsp;
     Basket Mode: <b>{heat['mode'].upper()}</b> ({heat['hh_count']} vs {heat['def_count']})<br>
@@ -188,28 +215,30 @@ with tab_ov:
 
     k1, k2, k3, k4 = st.columns(4)
     with k1:
-        bval = core["latest_bottom"]
-        bdlt = bval - core["latest_bottom_prev"]
+        bval = core.get("latest_bottom")
+        bprev = core.get("latest_bottom_prev")
+        bdlt = (float(bval) - float(bprev)) if (_is_num(bval) and _is_num(bprev)) else None
         st.markdown(
             f"""<div class="tpc-card">
               <div class="tpc-lbl">TPC-Bottom (Rebound)</div>
-              <div class="tpc-val">{bval:.1f} {delta_pill(bdlt)}</div>
+              <div class="tpc-val">{_fmt(bval, '.1f')} {delta_pill(bdlt)}</div>
               <span class="tpc-badge {badge_cls(core['latest_bottom_status'])}">{core['latest_bottom_status']}</span>
-              <div class="tpc-bar"><div style="width:{min(100,max(0,bval)):.1f}%;background:{bar_color('bottom',bval)};"></div></div>
-              <div class="tpc-sub">Prior: <b>{core['latest_bottom_prev']:.1f}</b> · Trigger &ge; 75</div>
+              <div class="tpc-bar"><div style="width:{_clamp_pct(bval):.1f}%;background:{bar_color('bottom',bval)};"></div></div>
+              <div class="tpc-sub">Prior: <b>{_fmt(bprev, '.1f')}</b> · Trigger &ge; 75</div>
             </div>""",
             unsafe_allow_html=True,
         )
     with k2:
-        tval = core["latest_top"]
-        tdlt = tval - core["latest_top_prev"]
+        tval = core.get("latest_top")
+        tprev = core.get("latest_top_prev")
+        tdlt = (float(tval) - float(tprev)) if (_is_num(tval) and _is_num(tprev)) else None
         st.markdown(
             f"""<div class="tpc-card">
               <div class="tpc-lbl">TPC-Top (Fragility)</div>
-              <div class="tpc-val">{tval:.1f} {delta_pill(tdlt)}</div>
+              <div class="tpc-val">{_fmt(tval, '.1f')} {delta_pill(tdlt)}</div>
               <span class="tpc-badge {badge_cls(core['latest_top_status'])}">{core['latest_top_status']}</span>
-              <div class="tpc-bar"><div style="width:{min(100,max(0,tval)):.1f}%;background:{bar_color('top',tval)};"></div></div>
-              <div class="tpc-sub">Prior: <b>{core['latest_top_prev']:.1f}</b> · Trigger &ge; 70</div>
+              <div class="tpc-bar"><div style="width:{_clamp_pct(tval):.1f}%;background:{bar_color('top',tval)};"></div></div>
+              <div class="tpc-sub">Prior: <b>{_fmt(tprev, '.1f')}</b> · Trigger &ge; 70</div>
             </div>""",
             unsafe_allow_html=True,
         )
@@ -229,9 +258,9 @@ with tab_ov:
             f"""<div class="tpc-card">
               <div class="tpc-lbl">TPC-Heat ({heat['hh_count']} vs {heat['def_count']})</div>
               <div class="tpc-val-sm">{hs}</div>
-              <span class="tpc-badge {badge_cls(hs)}">Risk-Off {heat['risk_off_pct']:.1f}/100</span>
-              <div class="tpc-bar"><div style="width:{min(100,max(0,heat['risk_off_pct'])):.1f}%;background:#0284c7;"></div></div>
-              <div class="tpc-sub">HH DD63: <b>{heat['hh_dd63']:.1f}%</b> · Ratio DD63: <b>{heat['ratio_dd63']:.1f}%</b></div>
+              <span class="tpc-badge {badge_cls(hs)}">Risk-Off {_fmt(heat.get('risk_off_pct'), '.1f')}/100</span>
+              <div class="tpc-bar"><div style="width:{_clamp_pct(heat.get('risk_off_pct')):.1f}%;background:#0284c7;"></div></div>
+              <div class="tpc-sub">HH DD63: <b>{_fmt(heat.get('hh_dd63'), '.1f', '%')}</b> · Ratio DD63: <b>{_fmt(heat.get('ratio_dd63'), '.1f', '%')}</b></div>
             </div>""",
             unsafe_allow_html=True,
         )
@@ -245,11 +274,11 @@ with tab_ov:
         st.markdown(
             f"""<div class="tpc-card">
               <div class="tpc-lbl">Daily Pulse (1d / 5d)</div>
-              <div class="tpc-val-sm">1d Spread: {heat['spread_1d']:+.2f}%</div>
+              <div class="tpc-val-sm">1d Spread: {_fmt(heat.get('spread_1d'), '+.2f', '%')}</div>
               <div class="tpc-sub">
-                <b>1d:</b> HH {heat['hh_1d']:+.2f}% vs Def {heat['def_1d']:+.2f}%<br>
-                <b>5d:</b> HH {heat['hh_5d']:+.2f}% vs Def {heat['def_5d']:+.2f}% · Ratio ROC <b>{heat['roc5']:+.2f}%</b><br>
-                <b>Daily Breadth:</b> Def &gt; HH med <b>{heat['breadth_def_1d']:.1f}%</b> · Def &gt; 0% <b>{heat['breadth_def_pos_1d']:.1f}%</b>
+                <b>1d:</b> HH {_fmt(heat.get('hh_1d'), '+.2f', '%')} vs Def {_fmt(heat.get('def_1d'), '+.2f', '%')}<br>
+                <b>5d:</b> HH {_fmt(heat.get('hh_5d'), '+.2f', '%')} vs Def {_fmt(heat.get('def_5d'), '+.2f', '%')} · Ratio ROC <b>{_fmt(heat.get('roc5'), '+.2f', '%')}</b><br>
+                <b>Daily Breadth:</b> Def &gt; HH med <b>{_fmt(heat.get('breadth_def_1d'), '.1f', '%')}</b> · Def &gt; 0% <b>{_fmt(heat.get('breadth_def_pos_1d'), '.1f', '%')}</b>
               </div>
             </div>""",
             unsafe_allow_html=True,
@@ -258,11 +287,11 @@ with tab_ov:
         st.markdown(
             f"""<div class="tpc-card">
               <div class="tpc-lbl">Tactical (10d / 21d)</div>
-              <div class="tpc-val-sm">21d ROC: {heat['roc21']:+.2f}%</div>
+              <div class="tpc-val-sm">21d ROC: {_fmt(heat.get('roc21'), '+.2f', '%')}</div>
               <div class="tpc-sub">
-                <b>10d:</b> HH {heat['hh_10d']:+.2f}% vs Def {heat['def_10d']:+.2f}% · Ratio ROC <b>{heat['roc10']:+.2f}%</b><br>
-                <b>21d:</b> HH {heat['hh_21d_avg']:+.2f}% vs Def {heat['def_21d_avg']:+.2f}%<br>
-                <b>Breadth (Def &gt; HH med):</b> 10d <b>{heat['breadth_def_10d']:.1f}%</b> · 21d <b>{heat['breadth_def_21']:.1f}%</b>
+                <b>10d:</b> HH {_fmt(heat.get('hh_10d'), '+.2f', '%')} vs Def {_fmt(heat.get('def_10d'), '+.2f', '%')} · Ratio ROC <b>{_fmt(heat.get('roc10'), '+.2f', '%')}</b><br>
+                <b>21d:</b> HH {_fmt(heat.get('hh_21d_avg'), '+.2f', '%')} vs Def {_fmt(heat.get('def_21d_avg'), '+.2f', '%')}<br>
+                <b>Breadth (Def &gt; HH med):</b> 10d <b>{_fmt(heat.get('breadth_def_10d'), '.1f', '%')}</b> · 21d <b>{_fmt(heat.get('breadth_def_21'), '.1f', '%')}</b>
               </div>
             </div>""",
             unsafe_allow_html=True,
@@ -271,11 +300,11 @@ with tab_ov:
         st.markdown(
             f"""<div class="tpc-card">
               <div class="tpc-lbl">Structural (42d / 63d + Drawdown)</div>
-              <div class="tpc-val-sm">63d ROC: {heat['roc63']:+.2f}%</div>
+              <div class="tpc-val-sm">63d ROC: {_fmt(heat.get('roc63'), '+.2f', '%')}</div>
               <div class="tpc-sub">
-                <b>42d:</b> Ratio ROC <b>{heat['roc42']:+.2f}%</b> · Def &gt; HH med <b>{heat['breadth_def_42']:.1f}%</b><br>
-                <b>High-Heat DD:</b> 63d <b>{heat['hh_dd63']:.2f}%</b> · 126d <b>{heat['hh_dd126']:.2f}%</b><br>
-                <b>HH/Def Ratio DD:</b> 63d <b>{heat['ratio_dd63']:.2f}%</b> · 126d <b>{heat['ratio_dd126']:.2f}%</b>
+                <b>42d:</b> Ratio ROC <b>{_fmt(heat.get('roc42'), '+.2f', '%')}</b> · Def &gt; HH med <b>{_fmt(heat.get('breadth_def_42'), '.1f', '%')}</b><br>
+                <b>High-Heat DD:</b> 63d <b>{_fmt(heat.get('hh_dd63'), '.2f', '%')}</b> · 126d <b>{_fmt(heat.get('hh_dd126'), '.2f', '%')}</b><br>
+                <b>HH/Def Ratio DD:</b> 63d <b>{_fmt(heat.get('ratio_dd63'), '.2f', '%')}</b> · 126d <b>{_fmt(heat.get('ratio_dd126'), '.2f', '%')}</b>
               </div>
             </div>""",
             unsafe_allow_html=True,

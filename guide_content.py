@@ -1,6 +1,21 @@
 """Shared plain-English briefing, trigger checklist, verdict builder, and guide data for TPC v2."""
 
 
+import math
+
+
+def _fmt(v, spec: str = ".1f", suffix: str = "", fallback: str = "—") -> str:
+    if v is None:
+        return fallback
+    try:
+        fv = float(v)
+        if not math.isfinite(fv):
+            return fallback
+        return f"{fv:{spec}}{suffix}"
+    except (TypeError, ValueError):
+        return fallback
+
+
 def build_verdict(core: dict, heat: dict) -> tuple[str, str]:
     """Return (headline, two_sentence_summary) in plain everyday English."""
     bot = core["latest_bottom"]
@@ -40,7 +55,7 @@ def build_verdict(core: dict, heat: dict) -> tuple[str, str]:
         )
         s2 = (
             f"On the auxiliary 40-vs-40 sleeve, TPC-Heat reads '{hsig}' "
-            f"(High-Heat {heat['hh_21d_avg']:+.1f}% vs. Defensive {heat['def_21d_avg']:+.1f}% over 21 trading days)."
+            f"(High-Heat {_fmt(heat.get('hh_21d_avg'), '+.1f', '%')} vs. Defensive {_fmt(heat.get('def_21d_avg'), '+.1f', '%')} over 21 trading days)."
         )
     return head, f"{s1} {s2}"
 
@@ -65,17 +80,17 @@ def build_daily_briefing(core: dict, heat: dict) -> dict:
     )
 
     verdict = (
-        f"As of the {core['latest_date']} close (S&P 500 {core['latest_spx']:,.2f}, {core['latest_spx_chg']:+.2f}%), "
+        f"As of the {core['latest_date']} close (S&P 500 {_fmt(core.get('latest_spx'), ',.2f')}, {_fmt(core.get('latest_spx_chg'), '+.2f', '%')}), "
         f"the market sits in {mat}. TPC-Bottom is {bot:.1f} ({core['latest_bottom_status']}, {bd:+.1f} pts vs. prior close), "
-        f"led by {lead_bot['pillar']} at {lead_bot['bot_score']:.1f}; TPC-Top is {top:.1f} ({core['latest_top_status']}, {td:+.1f} pts), "
-        f"with {lead_top['pillar']} highest at {lead_top['top_score']:.1f}."
+        f"led by {lead_bot['pillar']} at {_fmt(lead_bot.get('bot_score'), '.1f')}; TPC-Top is {top:.1f} ({core['latest_top_status']}, {td:+.1f} pts), "
+        f"with {lead_top['pillar']} highest at {_fmt(lead_top.get('top_score'), '.1f')}."
     )
 
     surface = (
-        f"Under the surface, TPC-Heat reads '{hsig}'. Today's 1-day pulse shows High-Heat {heat['hh_1d']:+.2f}% vs. Defensive {heat['def_1d']:+.2f}% "
-        f"(spread {heat['spread_1d']:+.2f}%; 5d ratio ROC {heat['roc5']:+.2f}%). Over tactical 10d/21d windows, the ratio moved "
-        f"{heat['roc10']:+.2f}% / {heat['roc21']:+.2f}%. Structurally, the 42d/63d ratio is {heat['roc42']:+.2f}% / {heat['roc63']:+.2f}%, "
-        f"and High-Heat remains {heat['hh_dd63']:.2f}% below its 63-day high (HH/Def ratio {heat['ratio_dd63']:.2f}% off its peak)."
+        f"Under the surface, TPC-Heat reads '{hsig}'. Today's 1-day pulse shows High-Heat {_fmt(heat.get('hh_1d'), '+.2f', '%')} vs. Defensive {_fmt(heat.get('def_1d'), '+.2f', '%')} "
+        f"(spread {_fmt(heat.get('spread_1d'), '+.2f', '%')}; 5d ratio ROC {_fmt(heat.get('roc5'), '+.2f', '%')}). Over tactical 10d/21d windows, the ratio moved "
+        f"{_fmt(heat.get('roc10'), '+.2f', '%')} / {_fmt(heat.get('roc21'), '+.2f', '%')}. Structurally, the 42d/63d ratio is {_fmt(heat.get('roc42'), '+.2f', '%')} / {_fmt(heat.get('roc63'), '+.2f', '%')}, "
+        f"and High-Heat remains {_fmt(heat.get('hh_dd63'), '.2f', '%')} below its 63-day high (HH/Def ratio {_fmt(heat.get('ratio_dd63'), '.2f', '%')} off its peak)."
     )
 
     gap_b75 = max(0.0, 75.0 - bot)
@@ -94,7 +109,7 @@ def build_daily_briefing(core: dict, heat: dict) -> dict:
         bottom_line = (
             f"No extreme trigger is firing today. TPC-Bottom needs +{gap_b75:.1f} pts to enter the 75+ Rebound Zone, "
             f"while TPC-Top needs +{gap_t70:.1f} pts to trigger the 70+ Caution Zone. For TPC-Heat to shift back to a True Risk-On Rally, "
-            f"42d/63d ratio momentum needs to turn positive and High-Heat needs to reclaim its peak drawdown (currently {heat['hh_dd63']:.2f}%)."
+            f"42d/63d ratio momentum needs to turn positive and High-Heat needs to reclaim its peak drawdown (currently {_fmt(heat.get('hh_dd63'), '.2f', '%')})."
         )
 
     return {
@@ -132,14 +147,19 @@ def build_trigger_checklist(core: dict, heat: dict) -> list[dict]:
         ("42d", heat["roc42"]),
         ("63d", heat["roc63"]),
     ]
-    pos_cnt = sum(1 for _, v in signs if v >= 0)
-    align_str = " / ".join(f"{k}:{'+' if v >= 0 else '−'}" for k, v in signs)
+    pos_cnt = sum(1 for _, v in signs if v is not None and math.isfinite(float(v)) and float(v) >= 0)
+    align_str = " / ".join(
+        f"{k}:{'?' if (v is None or not math.isfinite(float(v))) else ('+' if float(v) >= 0 else '−')}"
+        for k, v in signs
+    )
+    dd63_val = heat.get("hh_dd63")
+    dd63_ok = dd63_val is not None and math.isfinite(float(dd63_val))
     rows.append({
         "metric": "TPC-Heat High-Heat DD63 / DD126",
-        "current": f"{heat['hh_dd63']:.1f}% / {heat['hh_dd126']:.1f}%",
+        "current": f"{_fmt(dd63_val, '.1f', '%')} / {_fmt(heat.get('hh_dd126'), '.1f', '%')}",
         "threshold": "> -8.0%",
-        "status": "In Drawdown" if heat["hh_dd63"] <= -8.0 else "Near Highs",
-        "distance": f"Ratio DD63: {heat['ratio_dd63']:.1f}%",
+        "status": ("In Drawdown" if float(dd63_val) <= -8.0 else "Near Highs") if dd63_ok else "No Data",
+        "distance": f"Ratio DD63: {_fmt(heat.get('ratio_dd63'), '.1f', '%')}",
     })
     rows.append({
         "metric": "TPC-Heat Horizon Agreement",
