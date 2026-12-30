@@ -1,12 +1,8 @@
-"""TPC-Web v2: Generates modern 5-tab standalone interactive index.html.
+"""TPC-Web v2: Generates standalone 5-tab index.html powered by TradingView Lightweight Charts v4.2.1.
 
-Upgrades:
-- 3-speed TPC-Heat strip (Daily Pulse 1d/5d, Tactical 10d/21d, Structural 42d/63d + Drawdown From Peak)
-- Multi-horizon regime headline classifier
-- Real S&P 500 OHLC Candlesticks (emerald/red) + Candlestick/Line toggle + default 1Y window (3M/6M/1Y/3Y/5Y/10Y/ALL)
-- Daily Rotation Spread bar chart (HH - Def %)
-- Bulletproof Expand / Fullscreen overlay modal (96vw x 96vh, Esc close, Plotly.Plots.resize)
-- Cache-busting meta tags, Data Freshness bar, Full Guide, and Settings panel
+Zero Plotly dependency — tiny, blazing fast, dynamic Y-axis auto-scale, independent panels
+with optional Link X-Axis Time toggle, fullscreen modal with ResizeObserver, cache-busting tags,
+3-speed TPC-Heat, Full Guide, and Settings panel.
 """
 import argparse
 from datetime import datetime, timezone
@@ -14,9 +10,7 @@ import html as htmllib
 import json
 import os
 
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
-
+from charts_ui import LWC_CDN, charts_css, charts_html_markup, charts_js, prepare_chart_payload
 from guide_content import (
     BOTTOM_BANDS,
     CHART_CAPTIONS,
@@ -59,137 +53,26 @@ def build_index_html(out_path=None, force_refresh=False):
         out_path = os.path.join(BASE_DIR, "index.html")
     core = compute_tpc_core(force_refresh=force_refresh)
     heat = compute_tpc_heat(force_refresh=force_refresh)
-    df = core["df"]
-    ohlc = core.get("spx_ohlc")
     verdict_head, verdict_body = build_verdict(core, heat)
+    chart_payload = prepare_chart_payload(core, heat)
 
-    # Default visible range: 1Y (~252 trading days) so candles are immediately crisp!
-    x_end = str(df.index[-1].date())
-    x_start_1y = str(df.index[max(0, len(df) - 252)].date())
-    oplot = ohlc.reindex(df.index).dropna() if ohlc is not None else None
-
-    # ---- Chart 1: Main S&P 500 OHLC Candlestick (toggleable to Line) + Scores + Proxy ----
-    fig_main = make_subplots(
-        rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.06,
-        row_heights=[0.48, 0.28, 0.24],
-        subplot_titles=(
-            "S&P 500 (^GSPC) — Candlesticks (Toggle Line above)",
-            "TPC-Bottom (Green) & TPC-Top (Amber) Scores (0–100)",
-            "Historical TPC-Heat Proxy: XLK / (0.5·XLP + 0.5·XLU) (Zero Hindsight)",
-        ),
-    )
-    if oplot is not None and len(oplot) > 0:
-        fig_main.add_trace(
-            go.Candlestick(
-                x=oplot.index,
-                open=oplot["Open"], high=oplot["High"], low=oplot["Low"], close=oplot["Close"],
-                name="S&P 500 OHLC",
-                increasing=dict(line=dict(color="#10b981", width=1.1), fillcolor="#10b981"),
-                decreasing=dict(line=dict(color="#ef4444", width=1.1), fillcolor="#ef4444"),
-                whiskerwidth=0.6,
-                visible=True,
-            ),
-            row=1, col=1,
+    # Pure CSS/HTML horizontal bars for P1-P6
+    pbar_parts = []
+    for p in core["pillar_rows"]:
+        bs = p["bot_score"] or 0
+        ts = p["top_score"] or 0
+        pbar_parts.append(
+            f"<div class='pbar-row'>"
+            f"<div><b>{htmllib.escape(p['pillar'])}</b></div>"
+            f"<div>"
+            f"<div class='pbar-line'><span class='pbar-lbl' style='color:#059669'>Bot {bs:.1f}</span>"
+            f"<div class='pbar-track'><div class='pbar-fill' style='width:{min(100,max(0,bs)):.1f}%;background:#059669'></div></div></div>"
+            f"<div class='pbar-line'><span class='pbar-lbl' style='color:#d97706'>Top {ts:.1f}</span>"
+            f"<div class='pbar-track'><div class='pbar-fill' style='width:{min(100,max(0,ts)):.1f}%;background:#d97706'></div></div></div>"
+            f"</div></div>"
         )
-    fig_main.add_trace(
-        go.Scatter(
-            x=df.index, y=df["SPX"], name="S&P 500 Line",
-            line=dict(color="#0f172a", width=1.8),
-            hovertemplate="%{x|%Y-%m-%d}<br>SPX: %{y:,.2f}<extra></extra>",
-            visible=False if (oplot is not None and len(oplot) > 0) else True,
-        ),
-        row=1, col=1,
-    )
-    fig_main.update_xaxes(rangeslider_visible=False, range=[x_start_1y, x_end], row=1, col=1)
-    fig_main.update_yaxes(automargin=True, row=1, col=1)
+    pbar_html = "".join(pbar_parts)
 
-    fig_main.add_trace(go.Scatter(x=df.index, y=df["TPC_Bottom"], name="TPC-Bottom", line=dict(color="#059669", width=1.4)), row=2, col=1)
-    fig_main.add_trace(go.Scatter(x=df.index, y=df["TPC_Top"], name="TPC-Top", line=dict(color="#d97706", width=1.4)), row=2, col=1)
-    fig_main.add_hline(y=75, line_dash="dash", line_color="#059669", row=2, col=1)
-    fig_main.add_hline(y=70, line_dash="dash", line_color="#d97706", row=2, col=1)
-    fig_main.update_yaxes(range=[0, 102], automargin=True, row=2, col=1)
-
-    fig_main.add_trace(go.Scatter(x=df.index, y=df["Heat_Proxy"], name="Heat Proxy (XLK/Def)", line=dict(color="#6366f1", width=1.35)), row=3, col=1)
-    fig_main.update_yaxes(automargin=True, row=3, col=1)
-    fig_main.update_xaxes(
-        range=[x_start_1y, x_end], automargin=True,
-        rangeselector=dict(
-            y=1.02,
-            buttons=[
-                dict(count=3, label="3M", step="month", stepmode="backward"),
-                dict(count=6, label="6M", step="month", stepmode="backward"),
-                dict(count=1, label="1Y", step="year", stepmode="backward"),
-                dict(count=3, label="3Y", step="year", stepmode="backward"),
-                dict(count=5, label="5Y", step="year", stepmode="backward"),
-                dict(count=10, label="10Y", step="year", stepmode="backward"),
-                dict(step="all", label="ALL"),
-            ],
-        ),
-        row=3, col=1,
-    )
-    fig_main.update_layout(
-        autosize=True, height=740, hovermode="x unified",
-        margin=dict(l=56, r=24, t=72, b=44),
-        legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="center", x=0.5),
-        paper_bgcolor="#fff", plot_bgcolor="#fff",
-    )
-    main_chart_html = fig_main.to_html(full_html=False, include_plotlyjs="cdn", div_id="mainChart", config={"responsive": True, "displayModeBar": True})
-
-    # ---- Chart 2: Daily Rotation Spread Bar Chart ----
-    ds = heat["daily_spread_series"]
-    fig_spread = go.Figure()
-    fig_spread.add_trace(go.Bar(
-        x=ds.index, y=ds.values, name="1d Spread (HH − Def)",
-        marker_color=["#10b981" if v >= 0 else "#ef4444" for v in ds.values],
-        hovertemplate="%{x|%Y-%m-%d}<br>Spread: %{y:+.2f}%<extra></extra>",
-    ))
-    fig_spread.add_hline(y=0, line_color="#64748b", line_width=1)
-    fig_spread.update_layout(
-        autosize=True, height=300, margin=dict(l=56, r=24, t=44, b=44),
-        yaxis=dict(title="HH − Def (%)", automargin=True), xaxis=dict(automargin=True),
-        paper_bgcolor="#fff", plot_bgcolor="#fff",
-    )
-    spread_chart_html = fig_spread.to_html(full_html=False, include_plotlyjs=False, div_id="spreadChart", config={"responsive": True, "displayModeBar": True})
-
-    # ---- Chart 3: TPC-Heat Indexed Curves ----
-    fig_heat = go.Figure()
-    fig_heat.add_trace(go.Scatter(x=heat["hh_curve"].index, y=heat["hh_curve"], name=f"High-Heat ({heat['hh_count']})", line=dict(color="#dc2626", width=1.9)))
-    fig_heat.add_trace(go.Scatter(x=heat["def_curve"].index, y=heat["def_curve"], name=f"Defensive ({heat['def_count']})", line=dict(color="#0284c7", width=1.9)))
-    fig_heat.update_layout(
-        autosize=True, height=340, hovermode="x unified", margin=dict(l=56, r=24, t=54, b=44),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5),
-        yaxis=dict(automargin=True), xaxis=dict(automargin=True),
-        paper_bgcolor="#fff", plot_bgcolor="#fff",
-    )
-    heat_chart_html = fig_heat.to_html(full_html=False, include_plotlyjs=False, div_id="heatChart", config={"responsive": True, "displayModeBar": True})
-
-    # ---- Chart 4: Rotation Ratio ----
-    fig_ratio = go.Figure()
-    fig_ratio.add_trace(go.Scatter(x=heat["rot_ratio"].index, y=heat["rot_ratio"], name="HH / Def Ratio", line=dict(color="#4f46e5", width=1.8)))
-    fig_ratio.update_layout(
-        autosize=True, height=340, hovermode="x unified", margin=dict(l=56, r=24, t=54, b=44),
-        yaxis=dict(automargin=True), xaxis=dict(automargin=True),
-        paper_bgcolor="#fff", plot_bgcolor="#fff",
-    )
-    ratio_chart_html = fig_ratio.to_html(full_html=False, include_plotlyjs=False, div_id="ratioChart", config={"responsive": True, "displayModeBar": True})
-
-    # ---- Chart 5: 6-Pillar Dual Bars ----
-    fig_p = go.Figure()
-    p_names = [p["pillar"] for p in core["pillar_rows"]]
-    fig_p.add_trace(go.Bar(y=p_names, x=[p["bot_score"] for p in core["pillar_rows"]], orientation="h", name="TPC-Bottom", marker_color="#059669"))
-    fig_p.add_trace(go.Bar(y=p_names, x=[p["top_score"] for p in core["pillar_rows"]], orientation="h", name="TPC-Top", marker_color="#d97706"))
-    fig_p.add_vline(x=75, line_dash="dash", line_color="#059669")
-    fig_p.add_vline(x=70, line_dash="dash", line_color="#d97706")
-    fig_p.update_layout(
-        barmode="group", autosize=True, height=320,
-        xaxis=dict(range=[0, 100], automargin=True), yaxis=dict(autorange="reversed", automargin=True),
-        margin=dict(l=84, r=24, t=50, b=44),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="center", x=0.5),
-        paper_bgcolor="#fff", plot_bgcolor="#fff",
-    )
-    pillar_chart_html = fig_p.to_html(full_html=False, include_plotlyjs=False, div_id="pillarChart", config={"responsive": True, "displayModeBar": True})
-
-    # ---- Tables HTML ----
     p_rows = "".join(
         f"<tr><td><b>{htmllib.escape(p['pillar'])}</b><br><span class='muted'>{htmllib.escape(p['description'])}</span></td>"
         f"<td class='num'>{p['bot_wt']}</td><td class='num'><b>{p['bot_score']:.1f}</b> <span class='badge {_badge_cls(p['bot_status'])}'>{p['bot_status']}</span></td>"
@@ -265,12 +148,13 @@ def build_index_html(out_path=None, force_refresh=False):
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>Turning-Point Compass (TPC) v2</title>
+<script src="{LWC_CDN}"></script>
 <style>
 *,*::before,*::after{{box-sizing:border-box}}
 html,body{{margin:0;padding:0;max-width:100%;overflow-x:hidden;background:#f8fafc;color:#0f172a;font:14.5px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}}
-.wrap{{width:100%;max-width:1240px;margin:0 auto;padding:22px 16px 56px;overflow-x:hidden}}
+.wrap{{width:100%;max-width:1260px;margin:0 auto;padding:22px 16px 56px;overflow-x:hidden}}
 h1{{margin:0 0 4px;font-size:26px;letter-spacing:-0.02em}}
-h2{{margin:0;font-size:17.5px;letter-spacing:-0.01em}}
+h2{{margin:0 0 10px;font-size:17.5px;letter-spacing:-0.01em}}
 .sub{{margin:0 0 12px;color:#475569;font-size:13.5px}}
 .fresh{{background:#f1f5f9;border:1px solid #cbd5e1;border-radius:12px;padding:10px 14px;font-size:12.8px;color:#334155;margin-bottom:14px;line-height:1.5}}
 .tabs{{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;border-bottom:1px solid #cbd5e1;padding-bottom:8px}}
@@ -292,19 +176,16 @@ h2{{margin:0;font-size:17.5px;letter-spacing:-0.01em}}
 .badge{{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700}}
 .b-green{{background:#dcfce7;color:#166534}}.b-amber{{background:#fef3c7;color:#92400e}}.b-red{{background:#fee2e2;color:#991b1b}}.b-blue{{background:#dbeafe;color:#1e40af}}.b-slate{{background:#e2e8f0;color:#334155}}
 .card{{width:100%;max-width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:18px;margin-bottom:16px;overflow-x:hidden}}
-.card-head{{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}}
-.card-tools{{display:flex;flex-wrap:wrap;gap:6px;align-items:center}}
-.chart-wrap{{width:100%;max-width:100%;overflow:hidden}}
-.chart-card.is-fs{{position:fixed!important;inset:2vh 2vw!important;width:96vw!important;height:96vh!important;max-width:none!important;z-index:9999!important;margin:0!important;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(15,23,42,0.35);overflow:auto}}
-.chart-card.is-fs .chart-wrap{{flex:1 1 auto;min-height:0}}
-.fs-backdrop{{display:none;position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:9990}}
-.fs-backdrop.active{{display:block}}
 .grid2{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}
 @media(max-width:860px){{.grid2{{grid-template-columns:1fr}}}}
 .mat-grid{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
 .mat-cell{{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;font-size:13px}}
 .mat-cell.active{{background:#eff6ff;border:2px solid #2563eb}}
-.cap{{background:#f8fafc;border-left:3px solid #64748b;border-radius:8px;padding:10px 14px;font-size:12.8px;color:#334155;margin-top:8px}}
+.pbar-row{{display:grid;grid-template-columns:100px 1fr;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid #eef2f6}}
+.pbar-line{{display:flex;align-items:center;gap:8px;font-size:12px;margin:3px 0}}
+.pbar-lbl{{width:56px;font-weight:700;font-variant-numeric:tabular-nums}}
+.pbar-track{{flex:1;height:11px;background:#eef2f6;border-radius:999px;overflow:hidden}}
+.pbar-fill{{height:100%;border-radius:999px}}
 .muted{{color:#64748b;font-size:12.2px;line-height:1.45}}.mono{{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}}
 .tbl-scroll{{width:100%;overflow-x:auto}}
 table{{border-collapse:collapse;width:100%;font-size:13px}}th,td{{text-align:left;padding:9px 10px;border-bottom:1px solid #eef2f6;vertical-align:top}}
@@ -312,21 +193,20 @@ th{{font-size:11.5px;color:#64748b;text-transform:uppercase;white-space:nowrap}}
 textarea,input[type=text],select{{width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:9px 10px;font:13.5px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#fbfcfd;color:#0f172a}}
 textarea{{min-height:150px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical}}
 .btn-row{{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;align-items:center}}
-button.action,button.mini{{border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:10px;padding:8px 13px;font:600 13px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer}}
-button.mini{{padding:6px 10px;font-size:12px;border-radius:8px}}
-button.mini.active{{background:#0f172a;color:#fff;border-color:#0f172a}}
+button.action{{border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:10px;padding:8px 13px;font:600 13px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer}}
 button.primary{{background:#0f172a;color:#fff;border-color:#0f172a}}
 .steps{{margin-top:12px;padding:12px 14px;background:#f1f5f9;border-radius:12px;font-size:13px;color:#334155;line-height:1.55}}
+.info-box{{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:12px 14px;font-size:13.5px;color:#065f46;margin-bottom:14px}}
 .filter-row{{display:grid;grid-template-columns:180px 1fr;gap:10px;margin-bottom:12px}}
 @media(max-width:600px){{.filter-row{{grid-template-columns:1fr}}}}
 ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
+{charts_css()}
 </style>
 </head>
 <body>
-<div class="fs-backdrop" id="fsBackdrop"></div>
 <div class="wrap">
   <h1>Turning-Point Compass (TPC) v2</h1>
-  <p class="sub">3-speed rotation · real S&amp;P 500 OHLC candlesticks · plain-English market guide.</p>
+  <p class="sub">TradingView-style charts · 3-speed rotation · plain-English market guide.</p>
 
   <div class="fresh">
     <b>Data Freshness:</b> Latest Market Close: <b>{core['latest_date']}</b> (S&amp;P 500 <b>{core['latest_spx']:,.2f}</b>, {core['latest_spx_chg']:+.2f}%) &nbsp;·&nbsp;
@@ -413,7 +293,7 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
     <div class="grid2">
       <div class="card">
         <h2>TPC-Matrix: Where Today Sits</h2>
-        <div class="mat-grid" style="margin-top:10px">{mat_cells}</div>
+        <div class="mat-grid">{mat_cells}</div>
       </div>
       <div class="card">
         <h2>What to Watch Next</h2>
@@ -422,60 +302,16 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
     </div>
   </section>
 
-  <!-- TAB 2: CHARTS -->
+  <!-- TAB 2: CHARTS (TradingView Lightweight Charts v4) -->
   <section class="panel" id="tab-ch">
-    <div class="card chart-card" id="card-main">
-      <div class="card-head">
-        <h2>S&amp;P 500 OHLC &amp; TPC Signal Scores</h2>
-        <div class="card-tools">
-          <button type="button" class="mini active" id="btnCandle">Candlestick</button>
-          <button type="button" class="mini" id="btnLine">Line</button>
-          <button type="button" class="mini fs-btn" data-target="card-main">Expand / Fullscreen</button>
-        </div>
-      </div>
-      <div class="chart-wrap">{main_chart_html}</div>
-      <div class="cap">{htmllib.escape(CHART_CAPTIONS["main"])}</div>
-    </div>
-
-    <div class="card chart-card" id="card-spread">
-      <div class="card-head">
-        <h2>Daily Rotation Spread (HH − Def %, Trailing 63 Trading Days)</h2>
-        <div class="card-tools">
-          <button type="button" class="mini fs-btn" data-target="card-spread">Expand / Fullscreen</button>
-        </div>
-      </div>
-      <div class="chart-wrap">{spread_chart_html}</div>
-      <div class="cap">Green bars show days when High-Heat 40 outperformed Defensive 40; coral/red bars show days when Defensive led. Clusters of red bars mark active risk-off rotation.</div>
-    </div>
-
-    <div class="grid2">
-      <div class="card chart-card" id="card-heat">
-        <div class="card-head">
-          <h2>TPC-Heat Indexed Curves ({heat['hh_count']} vs {heat['def_count']})</h2>
-          <button type="button" class="mini fs-btn" data-target="card-heat">Expand / Fullscreen</button>
-        </div>
-        <div class="chart-wrap">{heat_chart_html}</div>
-        <div class="cap">{htmllib.escape(CHART_CAPTIONS["heat"])}</div>
-      </div>
-      <div class="card chart-card" id="card-ratio">
-        <div class="card-head">
-          <h2>High-Heat / Defensive Rotation Ratio</h2>
-          <button type="button" class="mini fs-btn" data-target="card-ratio">Expand / Fullscreen</button>
-        </div>
-        <div class="chart-wrap">{ratio_chart_html}</div>
-        <div class="cap">{htmllib.escape(CHART_CAPTIONS["ratio"])}</div>
-      </div>
-    </div>
+    {charts_html_markup(chart_payload['hh_count'], chart_payload['def_count'])}
   </section>
 
   <!-- TAB 3: PILLARS & INDICATORS -->
   <section class="panel" id="tab-pi">
-    <div class="card chart-card" id="card-pillars">
-      <div class="card-head">
-        <h2>Live 6-Pillar Dual Reading (0–100 Causal Percentile)</h2>
-        <button type="button" class="mini fs-btn" data-target="card-pillars">Expand / Fullscreen</button>
-      </div>
-      <div class="chart-wrap">{pillar_chart_html}</div>
+    <div class="card">
+      <h2>Live 6-Pillar Dual Reading (0–100 Causal Percentile)</h2>
+      <div style="margin-bottom:14px">{pbar_html}</div>
       <div class="tbl-scroll">
         <table>
           <thead><tr><th>Pillar</th><th class="num">Bot Wt</th><th class="num">TPC-Bottom</th><th class="num">Top Wt</th><th class="num">TPC-Top</th></tr></thead>
@@ -484,7 +320,7 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
       </div>
     </div>
     <div class="card">
-      <h2 style="margin-bottom:10px">All 32 Constituent Indicators (20 TPC-Bottom + 12 TPC-Top)</h2>
+      <h2>All 32 Constituent Indicators (20 TPC-Bottom + 12 TPC-Top)</h2>
       <div class="filter-row">
         <select id="sideFilter">
           <option value="ALL">All sides (32)</option>
@@ -504,40 +340,41 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
 
   <!-- TAB 4: FULL GUIDE -->
   <section class="panel" id="tab-gu">
+    <div class="info-box"><b>How to Use the Interactive Charts:</b> {htmllib.escape(CHART_CAPTIONS["controls"])}</div>
     <div class="card">
-      <h2 style="margin-bottom:8px">What Does a 0–100 Percentile Score Actually Mean?</h2>
+      <h2>What Does a 0–100 Percentile Score Actually Mean?</h2>
       <p style="margin:0">{htmllib.escape(PERCENTILE_EXPLAINER)}</p>
     </div>
     <div class="grid2">
       <div class="card">
-        <h2 style="margin-bottom:8px">TPC-Bottom Bands (Rebound Exhaustion)</h2>
+        <h2>TPC-Bottom Bands (Rebound Exhaustion)</h2>
         <div class="tbl-scroll"><table><thead><tr><th>Score</th><th>Status</th><th>Plain-English Meaning</th></tr></thead><tbody>{_tbl_rows(BOTTOM_BANDS)}</tbody></table></div>
       </div>
       <div class="card">
-        <h2 style="margin-bottom:8px">TPC-Top Bands (Pre-Drop Fragility)</h2>
+        <h2>TPC-Top Bands (Pre-Drop Fragility)</h2>
         <div class="tbl-scroll"><table><thead><tr><th>Score</th><th>Status</th><th>Plain-English Meaning</th></tr></thead><tbody>{_tbl_rows(TOP_BANDS)}</tbody></table></div>
       </div>
     </div>
     <div class="card">
-      <h2 style="margin-bottom:8px">TPC-Matrix 2×2 Regime Quadrants (2000–2026)</h2>
+      <h2>TPC-Matrix 2×2 Regime Quadrants (2000–2026)</h2>
       <div class="tbl-scroll"><table><thead><tr><th>Quadrant</th><th>Cutoffs</th><th>Frequency</th><th>Avg 21d / 63d</th><th>P(dd ≤ −7%)</th><th>Notes</th></tr></thead><tbody>{_tbl_rows(MATRIX_QUADRANTS)}</tbody></table></div>
     </div>
     <div class="card">
-      <h2 style="margin-bottom:8px">TPC-Heat Regimes (3-Speed Multi-Horizon)</h2>
+      <h2>TPC-Heat Regimes (3-Speed Multi-Horizon)</h2>
       <div class="tbl-scroll"><table><thead><tr><th>Regime</th><th>Rule</th><th>What It Means</th></tr></thead><tbody>{_tbl_rows(HEAT_REGIMES)}</tbody></table></div>
     </div>
     <div class="grid2">
       <div class="card">
-        <h2 style="margin-bottom:8px">Real-World Historical Examples</h2>
+        <h2>Real-World Historical Examples</h2>
         <ul>{examples_li}</ul>
       </div>
       <div class="card">
-        <h2 style="margin-bottom:8px">The 6 Pillars (P1–P6)</h2>
+        <h2>The 6 Pillars (P1–P6)</h2>
         <ul>{pillars_li}</ul>
       </div>
     </div>
     <div class="card">
-      <h2 style="margin-bottom:8px">Honest Limitations &amp; Refresh Behavior</h2>
+      <h2>Honest Limitations &amp; Refresh Behavior</h2>
       <ul>{lims_li}</ul>
     </div>
   </section>
@@ -545,7 +382,7 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
   <!-- TAB 5: SETTINGS -->
   <section class="panel" id="tab-st">
     <div class="card">
-      <h2 style="margin-bottom:6px">Edit TPC-Heat Ticker Lists (No API Key Required)</h2>
+      <h2>Edit TPC-Heat Ticker Lists (No API Key Required)</h2>
       <p class="sub" style="margin-bottom:8px">Paste comma-, space-, semicolon-, or newline-separated tickers below. Exporting sets <code>"mode": "manual"</code> so monthly auto-rebalancing will not overwrite your custom lists.</p>
       <div class="grid2">
         <div>
@@ -578,15 +415,9 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
   </section>
 </div>
 
+<script>{charts_js(chart_payload)}</script>
 <script>
 (function() {{
-  function resizePlotsIn(container) {{
-    if (!window.Plotly || !container) return;
-    container.querySelectorAll(".plotly-graph-div").forEach(g => {{
-      try {{ Plotly.Plots.resize(g); }} catch (e) {{}}
-    }});
-  }}
-
   // Tabs
   const btns = document.querySelectorAll(".tab-btn");
   const panels = document.querySelectorAll(".panel");
@@ -595,63 +426,11 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
       btns.forEach(b => b.classList.remove("active"));
       panels.forEach(p => p.classList.remove("active"));
       btn.classList.add("active");
-      const activePanel = document.getElementById("tab-" + btn.dataset.tab);
-      activePanel.classList.add("active");
-      setTimeout(() => resizePlotsIn(activePanel), 60);
-    }});
-  }});
-
-  // Candlestick / Line Toggle
-  const btnCandle = document.getElementById("btnCandle");
-  const btnLine = document.getElementById("btnLine");
-  const mainChart = document.getElementById("mainChart");
-  if (btnCandle && btnLine && mainChart) {{
-    btnCandle.addEventListener("click", () => {{
-      btnCandle.classList.add("active");
-      btnLine.classList.remove("active");
-      Plotly.restyle(mainChart, {{ visible: true }}, [0]);
-      Plotly.restyle(mainChart, {{ visible: false }}, [1]);
-    }});
-    btnLine.addEventListener("click", () => {{
-      btnLine.classList.add("active");
-      btnCandle.classList.remove("active");
-      Plotly.restyle(mainChart, {{ visible: false }}, [0]);
-      Plotly.restyle(mainChart, {{ visible: true }}, [1]);
-    }});
-  }}
-
-  // Fullscreen / Expand overlay modal (fixed 96vw x 96vh)
-  const backdrop = document.getElementById("fsBackdrop");
-  let activeFsCard = null;
-  function closeFs() {{
-    if (!activeFsCard) return;
-    activeFsCard.classList.remove("is-fs");
-    const btn = activeFsCard.querySelector(".fs-btn");
-    if (btn) btn.textContent = "Expand / Fullscreen";
-    backdrop.classList.remove("active");
-    const card = activeFsCard;
-    activeFsCard = null;
-    setTimeout(() => resizePlotsIn(card), 60);
-  }}
-  document.querySelectorAll(".fs-btn").forEach(btn => {{
-    btn.addEventListener("click", () => {{
-      const card = document.getElementById(btn.dataset.target);
-      if (activeFsCard === card) {{
-        closeFs();
-      }} else {{
-        closeFs();
-        activeFsCard = card;
-        card.classList.add("is-fs");
-        btn.textContent = "Close (Esc)";
-        backdrop.classList.add("active");
-        setTimeout(() => resizePlotsIn(card), 80);
+      document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+      if (btn.dataset.tab === "ch" && window.tpcResizeAllCharts) {{
+        setTimeout(() => window.tpcResizeAllCharts(), 60);
       }}
     }});
-  }});
-  backdrop.addEventListener("click", closeFs);
-  document.addEventListener("keydown", e => {{ if (e.key === "Escape") closeFs(); }});
-  window.addEventListener("resize", () => {{
-    document.querySelectorAll(".panel.active, .chart-card.is-fs").forEach(el => resizePlotsIn(el));
   }});
 
   // Indicator filter/search
@@ -737,7 +516,7 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Build standalone TPC-Web v2 index.html.")
+    parser = argparse.ArgumentParser(description="Build standalone TPC-Web v2 index.html (TradingView LWC v4).")
     parser.add_argument("--force-refresh", action="store_true", help="Bypass 15-min cache and fetch fresh Yahoo Finance data.")
     args = parser.parse_args()
     p = build_index_html(force_refresh=args.force_refresh)

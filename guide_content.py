@@ -94,20 +94,22 @@ REAL_EXAMPLES = [
 ]
 
 CHART_CAPTIONS = {
+    "controls": (
+        "TradingView / Yahoo Finance Controls: Scroll-wheel (or trackpad pinch) zooms smoothly around the cursor. "
+        "Click-and-drag pans left/right through history. Drag the right Y-axis to stretch/compress height, and double-click "
+        "the Y-axis (or press Reset / Fit) to restore dynamic Y-axis auto-fit. All 4 charts are independent by default — "
+        "flip the optional 'Link X-Axis Time' toggle ON if you want them to pan together. Fullscreen opens a framed 96vw×92vh view (Esc to close)."
+    ),
     "main": (
-        "How to read this chart: The top panel plots the S&P 500 on a log scale so a 10% move looks the same size in 2000 as in 2026. "
-        "Green shaded zones mark days when TPC-Bottom >= 75 (rebound/washout watch); amber zones mark days when TPC-Top >= 70 (fragility caution). "
-        "The middle panel shows both 0–100 scores with dashed trigger lines. The bottom panel shows the point-in-time sector proxy XLK / (0.5·XLP + 0.5·XLU) "
-        "so we never backtest today's AI winners into the year 2000 (zero hindsight bias)."
+        "S&P 500 OHLC (^GSPC): Real candlesticks (emerald up, red down). Optional B75 green arrows mark days TPC-Bottom crossed >=75; "
+        "T70 amber arrows mark days TPC-Top crossed >=70. Toggle Lin / Log scale for multi-year views so percentage moves look equal."
     ),
     "heat": (
-        "How to read this chart: Both baskets start at 100 on the first day of the window so you can compare percentage growth apples-to-apples. "
-        "When the red line (High-Heat) drops while the blue line (Defensive) holds flat or climbs, that's 'True Rotation' (pre-drop caution). "
-        "When both drop sharply together, that's 'Broad Liquidation' (systemic stress)."
+        "TPC-Heat Indexed Curves: Rebased to 100 at the start of the selected range. Red = High-Heat 40; Blue = Defensive 40. "
+        "Red dropping while Blue holds or rises marks Risk-Off Rotation; both dropping together marks Broad Liquidation."
     ),
     "ratio": (
-        "How to read this chart: The High-Heat / Defensive ratio rises when speculative stocks outperform and falls when defensive stocks take over. "
-        "Sharp 21d–42d rollovers often appear before headline index weakness shows up."
+        "Daily Rotation Spread (HH - Def %): Green bars mean High-Heat outperformed Defensive that day; coral/red bars mean Defensive led."
     ),
 }
 

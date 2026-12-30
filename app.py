@@ -1,14 +1,13 @@
 """TPC-Local v2: Modern 5-Tab Turning-Point Compass Streamlit Dashboard.
 
-Includes 3-speed TPC-Heat rotation + drawdown from peak, real ^GSPC OHLC
-candlesticks (with Line toggle), Daily Rotation Spread bar chart, and
-bulletproof responsive/fullscreen Plotly framing.
+Uses TradingView Lightweight Charts v4.2.1 (via shared charts_ui.py) for all
+4 time-series charts, plus clean CSS/HTML horizontal bars for P1-P6.
 """
 import pandas as pd
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 import streamlit as st
+import streamlit.components.v1 as components
 
+from charts_ui import render_streamlit_charts_doc
 from guide_content import (
     BOTTOM_BANDS,
     CHART_CAPTIONS,
@@ -28,7 +27,7 @@ st.set_page_config(page_title="Turning-Point Compass v2", page_icon="🧭", layo
 
 st.markdown("""
 <style>
-  .block-container { padding-top: 1.4rem; padding-bottom: 2.5rem; max-width: 1240px; }
+  .block-container { padding-top: 1.4rem; padding-bottom: 2.5rem; max-width: 1260px; }
   .tpc-fresh {
     background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 12px;
     padding: 10px 14px; font-size: 13px; color: #334155; margin-bottom: 14px;
@@ -56,17 +55,14 @@ st.markdown("""
   .tpc-bar { height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin: 10px 0 6px; }
   .tpc-bar > div { height: 100%; border-radius: 999px; }
   .tpc-sub { font-size: 12.2px; color: #475569; line-height: 1.45; }
-  .tpc-cap {
-    background: #f8fafc; border-left: 3px solid #64748b; border-radius: 8px;
-    padding: 10px 14px; font-size: 13px; color: #334155; margin: 6px 0 18px;
-  }
   .mat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .mat-cell { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; }
   .mat-cell.active { background: #eff6ff; border: 2px solid #2563eb; }
+  .pbar-row { display: grid; grid-template-columns: 100px 1fr; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid #eef2f6; }
+  .pbar-track { height: 11px; background: #eef2f6; border-radius: 999px; overflow: hidden; position: relative; margin: 3px 0; }
+  .pbar-fill { height: 100%; border-radius: 999px; }
 </style>
 """, unsafe_allow_html=True)
-
-PLOT_CFG = {"responsive": True, "displayModeBar": True}
 
 
 def badge_cls(status: str) -> str:
@@ -88,6 +84,28 @@ def bar_color(side: str, val: float) -> str:
     return "#16a34a" if val < 50 else ("#d97706" if val < 75 else "#dc2626")
 
 
+def render_pillar_bars_html(pillar_rows: list) -> str:
+    out = []
+    for p in pillar_rows:
+        bs = p["bot_score"] or 0
+        ts = p["top_score"] or 0
+        out.append(
+            f'<div class="pbar-row">'
+            f'<div><b>{p["pillar"]}</b></div>'
+            f'<div>'
+            f'<div style="display:flex;align-items:center;gap:8px;font-size:12px;">'
+            f'<span style="width:46px;color:#059669;font-weight:700;">Bot {bs:.1f}</span>'
+            f'<div class="pbar-track" style="flex:1;"><div class="pbar-fill" style="width:{min(100,max(0,bs)):.1f}%;background:#059669;"></div></div>'
+            f'</div>'
+            f'<div style="display:flex;align-items:center;gap:8px;font-size:12px;">'
+            f'<span style="width:46px;color:#d97706;font-weight:700;">Top {ts:.1f}</span>'
+            f'<div class="pbar-track" style="flex:1;"><div class="pbar-fill" style="width:{min(100,max(0,ts)):.1f}%;background:#d97706;"></div></div>'
+            f'</div>'
+            f'</div></div>'
+        )
+    return "".join(out)
+
+
 @st.cache_data(ttl=900, show_spinner="Loading live market data from Yahoo Finance...")
 def load_all(n: int):
     return compute_tpc_core(force_refresh=(n > 0)), compute_tpc_heat(force_refresh=(n > 0))
@@ -101,7 +119,7 @@ if "settings_msg" not in st.session_state:
 h1, h2 = st.columns([4.2, 1.3])
 with h1:
     st.title("Turning-Point Compass (TPC) v2")
-    st.caption("3-speed rotation · real S&P 500 OHLC candlesticks · plain-English market guide")
+    st.caption("TradingView-style charts · 3-speed rotation · plain-English market guide")
 with h2:
     st.write("")
     if st.button("Refresh Latest Data", type="primary", use_container_width=True):
@@ -110,8 +128,6 @@ with h2:
         st.rerun()
 
 core, heat = load_all(st.session_state.rc)
-df = core["df"]
-ohlc = core.get("spx_ohlc")
 verdict_head, verdict_body = build_verdict(core, heat)
 
 st.markdown(
@@ -135,10 +151,7 @@ tab_ov, tab_ch, tab_pi, tab_gu, tab_st = st.tabs([
 
 # ------------------------------------------------------------------ TAB 1: OVERVIEW
 with tab_ov:
-    st.markdown(
-        f"""<div class="tpc-verdict"><h3>{verdict_head}</h3><p>{verdict_body}</p></div>""",
-        unsafe_allow_html=True,
-    )
+    st.markdown(f"""<div class="tpc-verdict"><h3>{verdict_head}</h3><p>{verdict_body}</p></div>""", unsafe_allow_html=True)
 
     k1, k2, k3, k4 = st.columns(4)
     with k1:
@@ -232,7 +245,6 @@ with tab_ov:
             unsafe_allow_html=True,
         )
 
-    st.write("")
     left, right = st.columns([1.25, 1])
     with left:
         st.subheader("TPC-Matrix: Where Today Sits")
@@ -252,154 +264,20 @@ with tab_ov:
                 f'<b>{qname}</b>{tag}<div style="font-size:12px;color:#475569;margin-top:4px;">{qrule}<br>{qhist}</div></div>'
             )
         st.markdown(f'<div class="mat-grid">{"".join(cells_html)}</div>', unsafe_allow_html=True)
-
     with right:
         st.subheader("What to Watch Next")
         for title, body in WHAT_TO_WATCH:
             st.markdown(f"- **{title}:** {body}")
 
-# ------------------------------------------------------------------ TAB 2: CHARTS
+# ------------------------------------------------------------------ TAB 2: CHARTS (TradingView LWC v4)
 with tab_ch:
-    st.subheader("S&P 500 with TPC-Bottom & TPC-Top Signal Zones")
-    ctrl1, ctrl2 = st.columns([3.2, 1.4])
-    with ctrl1:
-        rng = st.radio("Time window", ["3M", "6M", "1Y", "3Y", "5Y", "10Y", "ALL"], index=2, horizontal=True)
-    with ctrl2:
-        chart_style = st.radio("Price style", ["Candlestick", "Line"], index=0, horizontal=True)
-
-    days_map = {"3M": 63, "6M": 126, "1Y": 252, "3Y": 756, "5Y": 1260, "10Y": 2520, "ALL": len(df)}
-    dplot = df.tail(days_map[rng])
-    oplot = ohlc.reindex(dplot.index).dropna() if ohlc is not None else None
-
-    fig = make_subplots(
-        rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.06,
-        row_heights=[0.48, 0.28, 0.24],
-        subplot_titles=(
-            "S&P 500 (^GSPC) — Shaded Green: TPC-Bottom ≥75 | Amber: TPC-Top ≥70",
-            "TPC-Bottom (Green) & TPC-Top (Amber) Scores (0–100)",
-            "Historical TPC-Heat Proxy: XLK / (0.5·XLP + 0.5·XLU) (Zero Hindsight)",
-        ),
-    )
-
-    if chart_style == "Candlestick" and oplot is not None and len(oplot) > 0:
-        fig.add_trace(
-            go.Candlestick(
-                x=oplot.index,
-                open=oplot["Open"], high=oplot["High"], low=oplot["Low"], close=oplot["Close"],
-                name="S&P 500 OHLC",
-                increasing=dict(line=dict(color="#10b981", width=1.1), fillcolor="#10b981"),
-                decreasing=dict(line=dict(color="#ef4444", width=1.1), fillcolor="#ef4444"),
-                whiskerwidth=0.6,
-            ),
-            row=1, col=1,
-        )
-    else:
-        fig.add_trace(
-            go.Scatter(
-                x=dplot.index, y=dplot["SPX"], name="S&P 500",
-                line=dict(color="#0f172a", width=1.8),
-                hovertemplate="Date: %{x|%Y-%m-%d}<br>SPX: %{y:,.2f}<extra></extra>",
-            ),
-            row=1, col=1,
-        )
-
-    bot_mask = dplot["TPC_Bottom"] >= 75
-    top_mask = dplot["TPC_Top"] >= 70
-    ymin = float(dplot["SPX"].min()) * 0.96
-    ymax = float(dplot["SPX"].max()) * 1.04
-    if bot_mask.any():
-        fig.add_trace(
-            go.Scatter(
-                x=dplot.index, y=[ymax if m else ymin for m in bot_mask],
-                mode="lines", line=dict(width=0), fill="tonexty",
-                fillcolor="rgba(16,185,129,0.12)", name="Bottom ≥75 zone", hoverinfo="skip",
-            ),
-            row=1, col=1,
-        )
-    if top_mask.any():
-        fig.add_trace(
-            go.Scatter(
-                x=dplot.index, y=[ymax if m else ymin for m in top_mask],
-                mode="lines", line=dict(width=0), fill="tozeroy",
-                fillcolor="rgba(217,119,6,0.09)", name="Top ≥70 zone", hoverinfo="skip",
-            ),
-            row=1, col=1,
-        )
-
-    fig.update_yaxes(type="log" if rng in ("3Y", "5Y", "10Y", "ALL") else "linear", automargin=True, row=1, col=1)
-    fig.update_xaxes(rangeslider_visible=False, row=1, col=1)
-
-    fig.add_trace(go.Scatter(x=dplot.index, y=dplot["TPC_Bottom"], name="TPC-Bottom", line=dict(color="#059669", width=1.5)), row=2, col=1)
-    fig.add_trace(go.Scatter(x=dplot.index, y=dplot["TPC_Top"], name="TPC-Top", line=dict(color="#d97706", width=1.5)), row=2, col=1)
-    fig.add_hline(y=75, line_dash="dash", line_color="#059669", row=2, col=1)
-    fig.add_hline(y=70, line_dash="dash", line_color="#d97706", row=2, col=1)
-    fig.update_yaxes(range=[0, 102], automargin=True, row=2, col=1)
-
-    fig.add_trace(go.Scatter(x=dplot.index, y=dplot["Heat_Proxy"], name="Heat Proxy (XLK/Def)", line=dict(color="#6366f1", width=1.4)), row=3, col=1)
-    fig.update_yaxes(automargin=True, row=3, col=1)
-    fig.update_layout(
-        autosize=True, height=780, hovermode="x unified",
-        margin=dict(l=56, r=24, t=72, b=44),
-        legend=dict(orientation="h", yanchor="bottom", y=1.03, xanchor="center", x=0.5),
-    )
-    st.plotly_chart(fig, use_container_width=True, config=PLOT_CFG)
-    st.markdown(f'<div class="tpc-cap">{CHART_CAPTIONS["main"]}</div>', unsafe_allow_html=True)
-
-    # Daily Rotation Spread bar chart
-    st.subheader("Daily Rotation Spread (HH − Def %, Trailing 63 Trading Days)")
-    ds = heat["daily_spread_series"]
-    sf = go.Figure()
-    sf.add_trace(go.Bar(
-        x=ds.index, y=ds.values, name="1d Spread (HH − Def)",
-        marker_color=["#10b981" if v >= 0 else "#ef4444" for v in ds.values],
-        hovertemplate="%{x|%Y-%m-%d}<br>Spread: %{y:+.2f}%<extra></extra>",
-    ))
-    sf.add_hline(y=0, line_color="#64748b", line_width=1)
-    sf.update_layout(
-        autosize=True, height=300, margin=dict(l=56, r=24, t=34, b=40),
-        yaxis=dict(title="HH − Def (%)", automargin=True), xaxis=dict(automargin=True),
-    )
-    st.plotly_chart(sf, use_container_width=True, config=PLOT_CFG)
-    st.markdown(
-        '<div class="tpc-cap">Green bars show days when High-Heat 40 outperformed Defensive 40; coral/red bars show days when Defensive led. Clusters of red bars mark active risk-off rotation.</div>',
-        unsafe_allow_html=True,
-    )
-
-    c_h1, c_h2 = st.columns(2)
-    with c_h1:
-        st.subheader(f"TPC-Heat Indexed Curves ({heat['hh_count']} vs {heat['def_count']})")
-        hf = go.Figure()
-        hf.add_trace(go.Scatter(x=heat["hh_curve"].index, y=heat["hh_curve"], name=f"High-Heat ({heat['hh_count']})", line=dict(color="#dc2626", width=1.8)))
-        hf.add_trace(go.Scatter(x=heat["def_curve"].index, y=heat["def_curve"], name=f"Defensive ({heat['def_count']})", line=dict(color="#0284c7", width=1.8)))
-        hf.update_layout(autosize=True, height=360, hovermode="x unified", margin=dict(l=56, r=20, t=48, b=40), legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0.5, xanchor="center"))
-        hf.update_yaxes(automargin=True)
-        st.plotly_chart(hf, use_container_width=True, config=PLOT_CFG)
-        st.markdown(f'<div class="tpc-cap">{CHART_CAPTIONS["heat"]}</div>', unsafe_allow_html=True)
-    with c_h2:
-        st.subheader("High-Heat / Defensive Rotation Ratio")
-        rf = go.Figure()
-        rf.add_trace(go.Scatter(x=heat["rot_ratio"].index, y=heat["rot_ratio"], name="HH / Def Ratio", line=dict(color="#4f46e5", width=1.7)))
-        rf.update_layout(autosize=True, height=360, hovermode="x unified", margin=dict(l=56, r=20, t=48, b=40))
-        rf.update_yaxes(automargin=True)
-        st.plotly_chart(rf, use_container_width=True, config=PLOT_CFG)
-        st.markdown(f'<div class="tpc-cap">{CHART_CAPTIONS["ratio"]}</div>', unsafe_allow_html=True)
+    components.html(render_streamlit_charts_doc(core, heat), height=1500, scrolling=False)
 
 # ------------------------------------------------------------------ TAB 3: PILLARS & INDICATORS
 with tab_pi:
     st.subheader("Live 6-Pillar Dual Reading (0–100 Causal Percentile)")
+    st.markdown(render_pillar_bars_html(core["pillar_rows"]), unsafe_allow_html=True)
     p_df = pd.DataFrame(core["pillar_rows"])
-    pfig = go.Figure()
-    pfig.add_trace(go.Bar(y=p_df["pillar"], x=p_df["bot_score"], orientation="h", name="TPC-Bottom", marker_color="#059669"))
-    pfig.add_trace(go.Bar(y=p_df["pillar"], x=p_df["top_score"], orientation="h", name="TPC-Top", marker_color="#d97706"))
-    pfig.add_vline(x=75, line_dash="dash", line_color="#059669")
-    pfig.add_vline(x=70, line_dash="dash", line_color="#d97706")
-    pfig.update_layout(
-        barmode="group", autosize=True, height=360,
-        xaxis=dict(range=[0, 100], automargin=True), yaxis=dict(autorange="reversed", automargin=True),
-        margin=dict(l=84, r=24, t=44, b=40),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0.5, xanchor="center"),
-    )
-    st.plotly_chart(pfig, use_container_width=True, config=PLOT_CFG)
     st.dataframe(p_df[["pillar", "bot_wt", "bot_score", "bot_status", "top_wt", "top_score", "top_status", "description"]], use_container_width=True, hide_index=True)
 
     st.subheader("All 32 Constituent Indicators (20 TPC-Bottom + 12 TPC-Top)")
@@ -423,6 +301,8 @@ with tab_pi:
 
 # ------------------------------------------------------------------ TAB 4: FULL GUIDE
 with tab_gu:
+    st.subheader("How to Use the Interactive Charts")
+    st.success(CHART_CAPTIONS["controls"])
     st.subheader("What Does a 0–100 Percentile Score Actually Mean?")
     st.info(PERCENTILE_EXPLAINER)
     g1, g2 = st.columns(2)
@@ -435,7 +315,7 @@ with tab_gu:
     st.markdown("### TPC-Matrix 2×2 Regime Quadrants (2000–2026)")
     st.dataframe(pd.DataFrame(MATRIX_QUADRANTS, columns=["Quadrant", "Cutoffs", "Frequency", "Avg 21d / 63d", "P(dd <= -7%)", "Notes"]), use_container_width=True, hide_index=True)
     st.markdown("### TPC-Heat Regimes (3-Speed Rotation)")
-    st.dataframe(pd.DataFrame(HEAT_REGIMES, columns=["Regime", "21d Rule", "What It Means"]), use_container_width=True, hide_index=True)
+    st.dataframe(pd.DataFrame(HEAT_REGIMES, columns=["Regime", "Rule", "What It Means"]), use_container_width=True, hide_index=True)
     st.markdown("### Real-World Historical Examples")
     for title, desc in REAL_EXAMPLES:
         st.markdown(f"- **{title}:** {desc}")
