@@ -7,11 +7,12 @@ on:
     paths:
       - 'baskets.json'
       - 'build_static.py'
+      - 'charts_ui.py'
+      - 'guide_content.py'
       - 'indicator_core.py'
       - 'tpc_heat.py'
   schedule:
     # Runs weekdays at 22:00 UTC (5:00 PM EST in winter / 6:00 PM EDT in summer)
-    # so Yahoo Finance EOD daily closes are finalized before the build.
     - cron: '0 22 * * 1-5'
 
 permissions:
@@ -37,8 +38,24 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Build live index.html with forced Yahoo Finance refresh
         run: python build_static.py --force-refresh
-      - uses: actions/upload-pages-artifact@v3
+      - name: Stage _site artifact and verify index.html exists
+        if: success()
+        run: |
+          if [ ! -s index.html ]; then
+            echo "ERROR: index.html was not generated or is empty!" >&2
+            exit 1
+          fi
+          rm -rf _site
+          mkdir -p _site
+          cp index.html _site/index.html
+          touch _site/.nojekyll
+          ls -lh _site/
+      - name: Upload GitHub Pages artifact
+        if: success()
+        uses: actions/upload-pages-artifact@v3
         with:
-          path: '.'
-      - id: deployment
+          path: '_site'
+      - name: Deploy to GitHub Pages
+        if: success()
+        id: deployment
         uses: actions/deploy-pages@v4
