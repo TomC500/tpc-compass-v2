@@ -474,19 +474,69 @@ WHAT_TO_WATCH = [
 ]
 
 BOTTOM_BANDS = [
-    ("0–49", "Calm", "Normal market backdrop; no washout signal."),
-    ("50–69", "Elevated", "Some pullback stress building, but not yet a trough trigger."),
-    ("70–79", "Watch", "Early capitulation signs; monitor closely for reversal confirmation."),
-    ("80–89", "Strong", "High rebound odds across multiple pillars."),
-    ("90–100", "Extreme", "Rare peak panic (3.5% of days since 2000). Avg +3.55% (21d), +6.03% (42d), +6.94% (63d) with 81.8% 63d win rate."),
+    (
+        "0–49",
+        "Calm",
+        "Normal day-to-day market swings with no widespread panic. Treat this as regular weather — no rebound setup is active.",
+        "56.5% of days · 21d +0.45% / 63d +1.83% · 69.2% win (63d)",
+    ),
+    (
+        "50–69",
+        "Elevated",
+        "Some nervousness is building after a dip, like a yellow light. Stay patient instead of guessing the low too early.",
+        "23.7% of days · 21d +0.46% / 63d +1.26% · 62.6% win (63d)",
+    ),
+    (
+        "70–79",
+        "Watch",
+        "Broad selling is showing up across volatility, credit, and sectors. Start paying attention and look for stabilization before leaning in.",
+        "8.5% of days · 21d +1.09% / 63d +2.33% · 65.6% win (63d)",
+    ),
+    (
+        "80–89",
+        "Strong",
+        "Heavy selling across multiple pillars often marks late-stage shakeouts. Historically stronger odds, though 2008 showed slow banking slides can dip further first.",
+        "7.8% of days · 21d +0.79% / 63d +2.54% · 70.4% win (63d)",
+    ),
+    (
+        "90–100",
+        "Extreme",
+        "Rare peak panic (like Dec 2018, Mar 2020, Oct 2022, and Apr 2025). Best used with staggered buying — never forget Sep–Nov 2008 fired early before March 2009.",
+        "3.5% of days · 21d +3.55% / 63d +6.94% · 81.8% win (63d)",
+    ),
 ]
 
 TOP_BANDS = [
-    ("0–49", "Low", "Low measured fragility; baseline favorable backdrop (+2.97% to +5.15% avg 63d in 0–50 buckets)."),
-    ("50–64", "Moderate", "Mixed/late-cycle signals; baseline returns moderate (+1.01% avg 63d)."),
-    ("65–74", "Caution", "Fragility rising (-0.52% avg 63d; 34.2% chance of >=-7% drop inside 63d)."),
-    ("75–84", "High", "Elevated drawdown risk; defensive sizing or hedging warranted."),
-    ("85–100", "Extreme", "Rare extreme fragility (15 days since 2000). Avg -7.41% over 63d (100% >=-7% drawdown rate)."),
+    (
+        "0–49",
+        "Low",
+        "Little measured fragility underneath the surface. Markets historically posted their strongest average 1–3 month gains here.",
+        "47.0% of days · 21d +1.17% / 63d +3.21% · 22.6% had >=-7% drop",
+    ),
+    (
+        "50–64",
+        "Moderate",
+        "Mixed late-cycle signals — neither clearly calm nor clearly warning. Normal investing pace fits best, with modest upside vs. calmer periods.",
+        "42.9% of days · 21d +0.31% / 63d +1.07% · 26.3% had >=-7% drop",
+    ),
+    (
+        "65–74",
+        "Caution",
+        "Warning zone: rising rates, weaker small caps, or quiet complacency are piling up. Consider tighter risk controls rather than chasing breakouts.",
+        "8.7% of days · 21d -0.42% / 63d -0.36% · 32.7% had >=-7% drop",
+    ),
+    (
+        "75–84",
+        "High",
+        "Very rare elevated reading (only 91 days since 2000). Small sample — average 21d returns stalled, though 63d gains were positive, reminding us tops are noisy.",
+        "1.4% of days · 21d -0.02% / 63d +2.33% · 18.9% had >=-7% drop",
+    ),
+    (
+        "85–100",
+        "Extreme",
+        "Theoretical peak fragility where almost every warning pillar fires at once. Has not triggered on the current 2000–2026 baseline (0 days).",
+        "0.0% of days (0 days since Oct 2000)",
+    ),
 ]
 
 MATRIX_QUADRANTS = [

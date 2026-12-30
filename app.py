@@ -442,13 +442,30 @@ with tab_gu:
     st.success(CHART_CAPTIONS["controls"])
     st.subheader("What Does a 0–100 Percentile Score Actually Mean?")
     st.info(PERCENTILE_EXPLAINER)
+    def _render_band_table(rows):
+        trs = "".join(
+            f'<tr><td style="font-weight:700;white-space:nowrap;">{sc}</td>'
+            f'<td><span class="tpc-badge {badge_cls(st_lbl)}">{st_lbl}</span></td>'
+            f'<td>{desc}</td>'
+            f'<td style="color:#475569;font-size:12px;">{hist}</td></tr>'
+            for sc, st_lbl, desc, hist in rows
+        )
+        return (
+            '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;">'
+            '<thead><tr style="border-bottom:1px solid #cbd5e1;text-align:left;color:#64748b;font-size:11.5px;text-transform:uppercase;">'
+            '<th style="padding:7px 8px;">Score</th><th style="padding:7px 8px;">Status</th>'
+            '<th style="padding:7px 8px;">What It Feels Like &amp; How to Use It</th>'
+            '<th style="padding:7px 8px;">History Since 2000</th></tr></thead>'
+            f'<tbody>{trs}</tbody></table></div>'
+        )
+
     g1, g2 = st.columns(2)
     with g1:
-        st.markdown("### TPC-Bottom Bands (Rebound Exhaustion)")
-        st.dataframe(pd.DataFrame(BOTTOM_BANDS, columns=["Score", "Status", "Plain-English Meaning"]), use_container_width=True, hide_index=True)
+        st.markdown("### TPC-Bottom Bands (Selling Panic & Rebound Setup)")
+        st.markdown(_render_band_table(BOTTOM_BANDS), unsafe_allow_html=True)
     with g2:
-        st.markdown("### TPC-Top Bands (Pre-Drop Fragility)")
-        st.dataframe(pd.DataFrame(TOP_BANDS, columns=["Score", "Status", "Plain-English Meaning"]), use_container_width=True, hide_index=True)
+        st.markdown("### TPC-Top Bands (Pre-Drop Fragility & Caution)")
+        st.markdown(_render_band_table(TOP_BANDS), unsafe_allow_html=True)
     st.markdown("### TPC-Matrix 2×2 Regime Quadrants (2000–2026)")
     st.dataframe(pd.DataFrame(MATRIX_QUADRANTS, columns=["Quadrant", "Cutoffs", "Frequency", "Avg 21d / 63d", "P(dd <= -7%)", "Notes"]), use_container_width=True, hide_index=True)
     st.markdown("### TPC-Heat Regimes (3-Speed Rotation)")

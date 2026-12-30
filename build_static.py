@@ -273,6 +273,15 @@ def build_index_html(out_path=None, force_refresh=False):
         )
     ind_deep_html = "".join(ind_deep_parts)
 
+    def _band_rows(tuples):
+        return "".join(
+            f"<tr><td class='mono'><b>{htmllib.escape(str(sc))}</b></td>"
+            f"<td><span class='badge {_badge_cls(st)}'>{htmllib.escape(str(st))}</span></td>"
+            f"<td>{htmllib.escape(str(desc))}</td>"
+            f"<td class='muted'>{htmllib.escape(str(hist))}</td></tr>"
+            for sc, st, desc, hist in tuples
+        )
+
     def _tbl_rows(tuples):
         return "".join("<tr>" + "".join(f"<td>{htmllib.escape(str(c))}</td>" for c in row) + "</tr>" for row in tuples)
 
@@ -632,12 +641,12 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
     </div>
     <div class="grid2">
       <div class="card">
-        <h2>TPC-Bottom Bands (Rebound Exhaustion)</h2>
-        <div class="tbl-scroll"><table><thead><tr><th>Score</th><th>Status</th><th>Plain-English Meaning</th></tr></thead><tbody>{_tbl_rows(BOTTOM_BANDS)}</tbody></table></div>
+        <h2>TPC-Bottom Bands (Selling Panic &amp; Rebound Setup)</h2>
+        <div class="tbl-scroll"><table><thead><tr><th>Score</th><th>Status</th><th>What It Feels Like &amp; How to Use It</th><th>History Since 2000</th></tr></thead><tbody>{_band_rows(BOTTOM_BANDS)}</tbody></table></div>
       </div>
       <div class="card">
-        <h2>TPC-Top Bands (Pre-Drop Fragility)</h2>
-        <div class="tbl-scroll"><table><thead><tr><th>Score</th><th>Status</th><th>Plain-English Meaning</th></tr></thead><tbody>{_tbl_rows(TOP_BANDS)}</tbody></table></div>
+        <h2>TPC-Top Bands (Pre-Drop Fragility &amp; Caution)</h2>
+        <div class="tbl-scroll"><table><thead><tr><th>Score</th><th>Status</th><th>What It Feels Like &amp; How to Use It</th><th>History Since 2000</th></tr></thead><tbody>{_band_rows(TOP_BANDS)}</tbody></table></div>
       </div>
     </div>
     <div class="card">
