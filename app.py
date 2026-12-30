@@ -18,6 +18,7 @@ from charts_ui import render_streamlit_charts_doc
 from guide_content import (
     BOTTOM_BANDS,
     CHART_CAPTIONS,
+    CHART_PATTERN_GUIDES,
     HEAT_REGIMES,
     INDICATOR_GUIDE,
     LIMITATIONS,
@@ -32,6 +33,7 @@ from guide_content import (
     build_trigger_checklist,
 )
 from indicator_core import compute_tpc_core
+from pattern_examples import generate_pattern_examples
 from tpc_heat import compute_tpc_heat, parse_ticker_list, save_manual_baskets
 
 st.set_page_config(page_title="Turning-Point Compass v2", page_icon="🧭", layout="wide")
@@ -338,6 +340,34 @@ with tab_ov:
 # ------------------------------------------------------------------ TAB 2: CHARTS (TradingView LWC v4)
 with tab_ch:
     components.html(render_streamlit_charts_doc(core, heat), height=1500, scrolling=False)
+
+    st.subheader("Chart 2 Visual Pattern Library — 6 Real Historical Examples")
+    st.caption("Generated directly from our real 2000–2026 dataset. Click any card below to inspect the annotated chart and plain-English takeaway.")
+    pat_examples = generate_pattern_examples(core["df"])
+    pcols = st.columns(3)
+    for idx, ex in enumerate(pat_examples):
+        with pcols[idx % 3]:
+            with st.expander(f"{ex['title']} ({ex['badge']})", expanded=False):
+                st.image(ex["png_bytes"], use_container_width=True)
+                st.caption(f"Real window: **{ex['dates']}**")
+                st.write(ex["takeaway"])
+
+    st.subheader("How to Read All 4 Charts — Patterns, Crossovers & Traps")
+    g1, g2 = st.columns(2)
+    with g1:
+        st.markdown("**Chart 1: S&P 500 OHLC Candlesticks**")
+        for t, d in CHART_PATTERN_GUIDES["chart1"]:
+            st.markdown(f"- **{t}:** {d}")
+        st.markdown("**Chart 3: TPC-Heat 40-vs-40 Indexed Curves**")
+        for t, d in CHART_PATTERN_GUIDES["chart3"]:
+            st.markdown(f"- **{t}:** {d}")
+    with g2:
+        st.markdown("**Chart 2: TPC-Bottom & TPC-Top Signal Scores**")
+        for t, d in CHART_PATTERN_GUIDES["chart2"]:
+            st.markdown(f"- **{t}:** {d}")
+        st.markdown("**Chart 4: Daily Rotation Spread (HH − Def %)**")
+        for t, d in CHART_PATTERN_GUIDES["chart4"]:
+            st.markdown(f"- **{t}:** {d}")
 
 # ------------------------------------------------------------------ TAB 3: PILLARS & INDICATORS
 with tab_pi:

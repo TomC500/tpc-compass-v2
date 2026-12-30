@@ -19,6 +19,7 @@ from charts_ui import LWC_CDN, charts_css, charts_html_markup, charts_js, prepar
 from guide_content import (
     BOTTOM_BANDS,
     CHART_CAPTIONS,
+    CHART_PATTERN_GUIDES,
     HEAT_REGIMES,
     INDICATOR_GUIDE,
     LIMITATIONS,
@@ -33,6 +34,7 @@ from guide_content import (
     build_trigger_checklist,
 )
 from indicator_core import compute_tpc_core
+from pattern_examples import generate_pattern_examples
 from tpc_heat import compute_tpc_heat
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -122,6 +124,36 @@ def build_index_html(out_path=None, force_refresh=False):
     brief = build_daily_briefing(core, heat)
     checklist = build_trigger_checklist(core, heat)
     chart_payload = prepare_chart_payload(core, heat)
+    pattern_examples = generate_pattern_examples(core["df"])
+
+    def _pguide_ul(key):
+        items = CHART_PATTERN_GUIDES.get(key, [])
+        return "<ul>" + "".join(f"<li><b>{htmllib.escape(t)}:</b> {htmllib.escape(d)}</li>" for t, d in items) + "</ul>"
+
+    pat_cards_html = "".join(
+        f"<button type='button' class='pat-card' data-pat='{htmllib.escape(ex['id'])}'>"
+        f"<div class='pat-thumb-wrap'><img class='pat-thumb' src='data:image/png;base64,{ex['b64']}' alt='{htmllib.escape(ex['title'])}' loading='lazy'></div>"
+        f"<div class='pat-meta'>"
+        f"<span class='badge {ex['badge_cls']}'>{htmllib.escape(ex['badge'])}</span>"
+        f"<div class='pat-title'>{htmllib.escape(ex['title'])}</div>"
+        f"<div class='muted'>{htmllib.escape(ex['short_desc'])}</div>"
+        f"<div class='pat-cta'>Click to view real example ↗</div>"
+        f"</div></button>"
+        for ex in pattern_examples
+    )
+
+    pat_json_payload = json.dumps([
+        {
+            "id": ex["id"],
+            "title": ex["title"],
+            "badge": ex["badge"],
+            "badge_cls": ex["badge_cls"],
+            "dates": ex["dates"],
+            "takeaway": ex["takeaway"],
+            "src": "data:image/png;base64," + ex["b64"],
+        }
+        for ex in pattern_examples
+    ])
 
     pbar_parts = []
     for p in core["pillar_rows"]:
@@ -363,6 +395,24 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
 .gside-bot{{border-top:3px solid #059669}}.gside-top{{border-top:3px solid #d97706}}
 .gside-hdr{{font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.03em;margin-bottom:6px;color:#0f172a}}
 .review-box{{background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:14px 16px;font-size:13.3px;color:#78350f;line-height:1.55;margin-top:16px}}
+.pat-grid{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}}
+@media(max-width:960px){{.pat-grid{{grid-template-columns:repeat(2,minmax(0,1fr))}}}}
+@media(max-width:600px){{.pat-grid{{grid-template-columns:1fr}}}}
+.pat-card{{text-align:left;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px;cursor:pointer;display:flex;flex-direction:column;gap:8px;transition:transform 0.12s ease,border-color 0.12s ease,box-shadow 0.12s ease;font-family:inherit}}
+.pat-card:hover{{transform:translateY(-2px);border-color:#2563eb;box-shadow:0 6px 18px rgba(15,23,42,0.08)}}
+.pat-thumb-wrap{{width:100%;border-radius:8px;overflow:hidden;border:1px solid #eef2f6;background:#fff}}
+.pat-thumb{{display:block;width:100%;height:auto}}
+.pat-meta{{display:flex;flex-direction:column;gap:4px}}
+.pat-title{{font-size:13.8px;font-weight:800;color:#0f172a}}
+.pat-cta{{font-size:11.8px;font-weight:700;color:#2563eb;margin-top:2px}}
+.pat-modal{{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.68);display:none;align-items:center;justify-content:center;padding:16px}}
+.pat-modal.open{{display:flex}}
+.pat-dialog{{background:#fff;border-radius:16px;max-width:880px;width:100%;max-height:92vh;overflow-y:auto;padding:18px 20px;box-shadow:0 24px 60px rgba(0,0,0,0.35);position:relative}}
+.pat-dialog-head{{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}}
+.pat-close{{border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:8px;width:34px;height:34px;font-size:18px;font-weight:700;cursor:pointer;flex-shrink:0}}
+.pat-close:hover{{background:#e2e8f0}}
+.pat-dialog img{{width:100%;height:auto;border:1px solid #e2e8f0;border-radius:10px;display:block}}
+.pat-takeaway{{margin-top:12px;background:#f1f5f9;border-radius:10px;padding:12px 14px;font-size:13.6px;color:#1e293b;line-height:1.5}}
 {charts_css()}
 </style>
 </head>
@@ -489,6 +539,34 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
   <!-- TAB 2: CHARTS (TradingView Lightweight Charts v4) -->
   <section class="panel" id="tab-ch">
     {charts_html_markup(chart_payload['hh_count'], chart_payload['def_count'])}
+
+    <div class="card" style="margin-top:16px">
+      <h2>Chart 2 Visual Pattern Library — 6 Real Historical Examples (Click Any Card to Enlarge)</h2>
+      <p class="muted" style="margin:0 0 6px">Generated directly from our real 2000–2026 dataset (no fabricated curves). Click any card to inspect the exact historical dates, annotated chart, and takeaway.</p>
+      <div class="pat-grid">{pat_cards_html}</div>
+    </div>
+
+    <div class="card">
+      <h2>How to Read All 4 Charts — Patterns, Crossovers &amp; Traps</h2>
+      <div class="grid2">
+        <div class="gside gside-bot">
+          <div class="gside-hdr">Chart 1: S&amp;P 500 OHLC Candlesticks</div>
+          {_pguide_ul("chart1")}
+        </div>
+        <div class="gside gside-top">
+          <div class="gside-hdr">Chart 2: TPC-Bottom &amp; TPC-Top Signal Scores</div>
+          {_pguide_ul("chart2")}
+        </div>
+        <div class="gside" style="border-top:3px solid #2563eb">
+          <div class="gside-hdr">Chart 3: TPC-Heat 40-vs-40 Indexed Curves</div>
+          {_pguide_ul("chart3")}
+        </div>
+        <div class="gside" style="border-top:3px solid #dc2626">
+          <div class="gside-hdr">Chart 4: Daily Rotation Spread (HH − Def %)</div>
+          {_pguide_ul("chart4")}
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- TAB 3: PILLARS & INDICATORS -->
@@ -626,6 +704,21 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
   </section>
 </div>
 
+<div class="pat-modal" id="patModal" role="dialog" aria-modal="true" aria-labelledby="patModalTitle">
+  <div class="pat-dialog">
+    <div class="pat-dialog-head">
+      <div>
+        <span class="badge" id="patModalBadge"></span>
+        <h3 id="patModalTitle" style="margin:6px 0 2px;font-size:18px"></h3>
+        <div class="muted" id="patModalDates"></div>
+      </div>
+      <button type="button" class="pat-close" id="patModalClose" aria-label="Close">×</button>
+    </div>
+    <img id="patModalImg" src="" alt="Historical Pattern Example">
+    <div class="pat-takeaway" id="patModalTakeaway"></div>
+  </div>
+</div>
+
 <script>{charts_js(chart_payload)}</script>
 <script>
 (function() {{
@@ -720,6 +813,43 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
     }} else {{
       statusEl.textContent = "Copy unavailable — use Download baskets.json.";
     }}
+  }});
+
+  const PATTERNS = {pat_json_payload};
+  const patMap = {{}};
+  PATTERNS.forEach(p => {{ patMap[p.id] = p; }});
+  const patModal = document.getElementById("patModal");
+  const patClose = document.getElementById("patModalClose");
+  const patTitle = document.getElementById("patModalTitle");
+  const patBadge = document.getElementById("patModalBadge");
+  const patDates = document.getElementById("patModalDates");
+  const patImg = document.getElementById("patModalImg");
+  const patTake = document.getElementById("patModalTakeaway");
+
+  function openPat(id) {{
+    const ex = patMap[id];
+    if (!ex || !patModal) return;
+    patTitle.textContent = ex.title;
+    patBadge.textContent = ex.badge;
+    patBadge.className = "badge " + ex.badge_cls;
+    patDates.textContent = "Real historical window: " + ex.dates;
+    patImg.src = ex.src;
+    patImg.alt = ex.title;
+    patTake.textContent = ex.takeaway;
+    patModal.classList.add("open");
+  }}
+  function closePat() {{
+    if (patModal) patModal.classList.remove("open");
+  }}
+  document.querySelectorAll(".pat-card").forEach(btn => {{
+    btn.addEventListener("click", () => openPat(btn.dataset.pat));
+  }});
+  if (patClose) patClose.addEventListener("click", closePat);
+  if (patModal) patModal.addEventListener("click", (e) => {{
+    if (e.target === patModal) closePat();
+  }});
+  document.addEventListener("keydown", (e) => {{
+    if (e.key === "Escape") closePat();
   }});
 }})();
 </script>

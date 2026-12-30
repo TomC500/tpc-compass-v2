@@ -549,3 +549,27 @@ LIMITATIONS = [
     "TPC-Local vs. TPC-Web: clicking Refresh in TPC-Local reloads live Yahoo Finance data. In TPC-Web (GitHub Pages), reloading Chrome shows the latest scheduled GitHub Actions build (weekdays ~5:00 PM EST / 6:00 PM EDT), or run it immediately in GitHub → Actions → Run workflow.",
     "Educational quantitative research tool only — not personalized financial or investment advice.",
 ]
+
+
+CHART_PATTERN_GUIDES = {
+    "chart1": [
+        ("Long bottom wicks (buyers stepping in)", "A tall lower shadow under a candle after a drop shows sellers pushed price down intraday, then buyers dragged it back up before the close — especially convincing when paired with a B75 marker."),
+        ("Tight stall candles near highs", "Small-bodied candles stacking sideways after a big rally hint that momentum is pausing. Alone they aren't a sell signal, but watch if TPC-Top is quietly climbing above 65–70."),
+        ("Repeated B75 clusters (the 2008 trap)", "During deep bear markets or banking crises (like Sep–Nov 2008), B75 arrows can cluster repeatedly before the final low. Treat clusters as 'scale slowly' rather than 'all-in day one'."),
+    ],
+    "chart2": [
+        ("Panic spike & hook down", "When green TPC-Bottom spikes past 90 and hooks back down, forced selling is usually exhausting (e.g., Mar 2020 COVID V-bottom)."),
+        ("Slow climb warning (TPC-Top)", "Unlike bottoms, tops build slowly. A steady grind of amber TPC-Top toward 70–85 warns of rising fragility before stocks crack."),
+        ("Crossovers & traps", "Bottom crossing above Top flips the focus from caution to rebound watch; Top crossing above Bottom flips calm into fragility; both high together means choppy whipsaw; both quiet (<70/75) means normal trend."),
+    ],
+    "chart3": [
+        ("True Rotation (Risk-Off)", "Red (High-Heat 40) falls clearly while Blue (Defensive 40) holds flat or climbs — investors are rotating out of high-beta AI/Tech into safety."),
+        ("Broad Liquidation", "Both Red and Blue plunge together. That signals systemic 'sell everything' stress, which often lines up with TPC-Bottom spikes near a V-bottom."),
+        ("Relief Bounce in Drawdown", "Red bounces sharply for 1–2 weeks, but remains well below its 63d/126d peak while 42d/63d ratio ROC is still negative. Don't confuse a short bounce with a confirmed new uptrend."),
+    ],
+    "chart4": [
+        ("4–5+ red bar streaks", "A multi-day streak of coral/red bars (Defensive beating High-Heat almost every day) carries far more signal than a single red bar."),
+        ("Single-day noise", "Isolated green or red spikes often reflect one big earnings report or macro print. Always cross-check against the 5d, 21d, and 63d windows."),
+        ("Alternating green/red chop", "Rapid back-and-forth bars with small height usually signal directionless rotation rather than institutional flight to safety."),
+    ],
+}
