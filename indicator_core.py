@@ -9,6 +9,7 @@ Computes:
 from datetime import datetime, timedelta, timezone
 import json
 import os
+import time
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -116,6 +117,59 @@ def _is_cache_fresh(meta: dict, ttl_seconds: int = CACHE_TTL_SECONDS) -> bool:
     return age < ttl_seconds
 
 
+def _extract_ohlc_close(raw, ticker: str):
+    """Safely extract Close series and optional OHLC DataFrame across yfinance MultiIndex layouts."""
+    if raw is None or raw.empty:
+        return None, None
+    df = raw.copy()
+    if isinstance(df.columns, pd.MultiIndex):
+        lvl0 = set(map(str, df.columns.get_level_values(0)))
+        lvl1 = set(map(str, df.columns.get_level_values(1)))
+        if "Close" in lvl0:
+            df.columns = df.columns.get_level_values(0)
+        elif "Close" in lvl1:
+            df.columns = df.columns.get_level_values(1)
+        else:
+            df.columns = df.columns.get_level_values(0)
+    if "Close" not in df.columns:
+        return None, None
+    s = pd.to_numeric(df["Close"], errors="coerce").dropna().copy()
+    s.index = pd.to_datetime(s.index).tz_localize(None)
+    s = s[~s.index.duplicated(keep="last")].sort_index()
+    if len(s) == 0:
+        return None, None
+    ohlc = None
+    if ticker == "^GSPC" and all(c in df.columns for c in ["Open", "High", "Low", "Close"]):
+        o = df[["Open", "High", "Low", "Close"]].apply(pd.to_numeric, errors="coerce").dropna().copy()
+        o.index = pd.to_datetime(o.index).tz_localize(None)
+        o = o[~o.index.duplicated(keep="last")].sort_index()
+        if len(o) > 0:
+            ohlc = o
+    return s, ohlc
+
+
+def _download_ticker_with_retry(t: str, start: str, end_str: str, retries: int = 2):
+    for attempt in range(retries + 1):
+        try:
+            raw = yf.download(
+                t,
+                start=start,
+                end=end_str,
+                auto_adjust=True,
+                prepost=False,
+                progress=False,
+                threads=False,
+            )
+            s, ohlc = _extract_ohlc_close(raw, t)
+            if s is not None and len(s) > 0:
+                return s, ohlc
+        except Exception:
+            pass
+        if attempt < retries:
+            time.sleep(1.0 * (attempt + 1))
+    return None, None
+
+
 def fetch_prices(start="2000-01-01", force_refresh=False):
     os.makedirs(CACHE_DIR, exist_ok=True)
     meta_path = os.path.join(CACHE_DIR, "meta.json")
@@ -132,46 +186,34 @@ def fetch_prices(start="2000-01-01", force_refresh=False):
     smap = {}
     spx_ohlc_path = os.path.join(CACHE_DIR, "IDX_GSPC_ohlc.csv")
     spx_ohlc = None
+    diag_lines = []
+
     for t in TICKERS:
         cp = os.path.join(CACHE_DIR, f"{_safe_name(t)}.csv")
         if os.path.exists(cp) and not need_dl and (t != "^GSPC" or os.path.exists(spx_ohlc_path)):
             smap[t] = pd.read_csv(cp, index_col=0, parse_dates=True)["Close"]
             if t == "^GSPC" and os.path.exists(spx_ohlc_path):
                 spx_ohlc = pd.read_csv(spx_ohlc_path, index_col=0, parse_dates=True)
+            diag_lines.append(f"  {t:8s} CACHE   rows={len(smap[t]):5d}  last={smap[t].index[-1].date()}")
             continue
-        try:
-            raw = yf.download(
-                t,
-                start=start,
-                end=end_str,
-                auto_adjust=True,
-                prepost=False,
-                progress=False,
-                threads=False,
-            )
-            if raw is not None and not raw.empty:
-                if isinstance(raw.columns, pd.MultiIndex):
-                    raw.columns = raw.columns.get_level_values(0)
-                if "Close" in raw.columns:
-                    s = pd.to_numeric(raw["Close"], errors="coerce").dropna().copy()
-                    s.index = pd.to_datetime(s.index).tz_localize(None)
-                    s = s[~s.index.duplicated(keep="last")].sort_index()
-                    if len(s) > 0:
-                        s.to_frame("Close").to_csv(cp)
-                        smap[t] = s
-                        if t == "^GSPC" and all(c in raw.columns for c in ["Open", "High", "Low", "Close"]):
-                            o = raw[["Open", "High", "Low", "Close"]].apply(pd.to_numeric, errors="coerce").dropna().copy()
-                            o.index = pd.to_datetime(o.index).tz_localize(None)
-                            o = o[~o.index.duplicated(keep="last")].sort_index()
-                            o.to_csv(spx_ohlc_path)
-                            spx_ohlc = o
-                        continue
-        except Exception:
-            pass
+
+        s, ohlc = _download_ticker_with_retry(t, start, end_str, retries=2)
+        if s is not None:
+            s.to_frame("Close").to_csv(cp)
+            smap[t] = s
+            if t == "^GSPC" and ohlc is not None:
+                ohlc.to_csv(spx_ohlc_path)
+                spx_ohlc = ohlc
+            diag_lines.append(f"  {t:8s} OK      rows={len(s):5d}  last={s.index[-1].date()}")
+            continue
+
         if os.path.exists(cp):
             smap[t] = pd.read_csv(cp, index_col=0, parse_dates=True)["Close"]
-        if t == "^GSPC" and os.path.exists(spx_ohlc_path):
-            spx_ohlc = pd.read_csv(spx_ohlc_path, index_col=0, parse_dates=True)
+            if t == "^GSPC" and os.path.exists(spx_ohlc_path):
+                spx_ohlc = pd.read_csv(spx_ohlc_path, index_col=0, parse_dates=True)
+            diag_lines.append(f"  {t:8s} STALE   rows={len(smap[t]):5d}  last={smap[t].index[-1].date()}")
+        else:
+            diag_lines.append(f"  {t:8s} MISSING")
 
     if "^GSPC" not in smap:
         raise RuntimeError("Could not load ^GSPC from Yahoo Finance or local cache.")
@@ -179,25 +221,44 @@ def fetch_prices(start="2000-01-01", force_refresh=False):
     idx = smap["^GSPC"].index
     C = pd.DataFrame({t: s.reindex(idx) for t, s in smap.items()}, index=idx)
 
+    # Trim any trailing partial date where Yahoo Finance has published index closes
+    # (^GSPC/^VIX/^TNX) before ETF closes (SPY/HYG/SPDRs/DBC/etc. return Close=NaN).
+    trimmed_dates = []
+    if len(C) > 5:
+        baseline_non_na = int(C.iloc[-20:-1].notna().sum(axis=1).median())
+        min_required = max(1, baseline_non_na - 1)
+        while len(C) > 1 and int(C.iloc[-1].notna().sum()) < min_required:
+            trimmed_dates.append(str(C.index[-1].date()))
+            C = C.iloc[:-1]
+
+    print(f"[TPC-Core] Ticker fetch summary ({len(smap)}/{len(TICKERS)} loaded, pandas={pd.__version__}, yfinance={yf.__version__}):")
+    for line in diag_lines:
+        print(line)
+    if trimmed_dates:
+        print(
+            f"[TPC-Core] NOTE: Trimmed incomplete trailing date(s) {trimmed_dates} "
+            f"(ETF Close=NaN on Yahoo Finance); aligned to latest complete close {C.index[-1].date()} "
+            f"with {int(C.iloc[-1].notna().sum())}/{len(C.columns)} tickers populated."
+        )
+
     if need_dl or not cached_meta.get("fetched_at_utc"):
         fetched_utc, fetched_et = _now_stamps()
         meta = {
             "fetched_epoch": datetime.now(timezone.utc).timestamp(),
             "fetched_at_utc": fetched_utc,
             "fetched_at_et": fetched_et,
-            "last_market_date": str(idx.max().date()),
+            "last_market_date": str(C.index[-1].date()),
             "rows": int(len(C)),
         }
         json.dump(meta, open(meta_path, "w", encoding="utf-8"), indent=2)
     else:
         meta = cached_meta
-        meta["last_market_date"] = str(idx.max().date())
+        meta["last_market_date"] = str(C.index[-1].date())
         meta["rows"] = int(len(C))
 
     if spx_ohlc is not None:
-        spx_ohlc = spx_ohlc.reindex(idx).ffill()
+        spx_ohlc = spx_ohlc.reindex(C.index).ffill()
     return C, meta, spx_ohlc
-
 
 def _z(s, w=63):
     mu = s.rolling(w, min_periods=max(10, w // 3)).mean()
@@ -217,7 +278,7 @@ def _rsi(s, p=14):
 
 
 def _rv(s, w=21):
-    return s.pct_change().rolling(w, min_periods=max(5, w // 2)).std() * np.sqrt(252.0)
+    return s.pct_change(fill_method=None).rolling(w, min_periods=max(5, w // 2)).std() * np.sqrt(252.0)
 
 
 def _ratio(a, b):
@@ -241,7 +302,7 @@ def compute_tpc_core(force_refresh=False) -> dict:
     C, meta, spx_ohlc = fetch_prices(force_refresh=force_refresh)
     spx, spy = C["^GSPC"], C["SPY"]
     sec_c = C[SECTORS_9]
-    sec_r = sec_c.pct_change()
+    sec_r = sec_c.pct_change(fill_method=None)
     c21 = _avg_pw_corr(sec_r, 21)
     c42 = _avg_pw_corr(sec_r, 42)
     c63 = _avg_pw_corr(sec_r, 63)
@@ -258,7 +319,7 @@ def compute_tpc_core(force_refresh=False) -> dict:
              "High-yield bonds holding up vs. stocks signals credit stress exhausting."),
             ("HYG / IEF 63d Drawdown", "HYG, IEF", _dd(_ratio(C["HYG"], C["IEF"]), 63), -1,
              "Deep junk-bond drawdown vs. Treasuries highlights forced selling washouts."),
-            ("HYG–SPY 21d Correlation", "HYG, SPY", C["HYG"].pct_change().rolling(21).corr(spy.pct_change()), +1,
+            ("HYG–SPY 21d Correlation", "HYG, SPY", C["HYG"].pct_change(fill_method=None).rolling(21).corr(spy.pct_change(fill_method=None)), +1,
              "Spiking credit–equity correlation flags systemic risk-off capitulation."),
             ("LQD / IEF 63d Drawdown", "LQD, IEF", _dd(_ratio(C["LQD"], C["IEF"]), 63), -1,
              "Investment-grade spread stress (available since Feb 2003)."),
@@ -286,7 +347,7 @@ def compute_tpc_core(force_refresh=False) -> dict:
              "Violent Treasury swings signal policy/growth shocks driving equity lows."),
             ("10Y Yield 252d Z-score", "^TNX", _z(C["^TNX"], 252), -1,
              "Sharp drop in 10Y yields reflects flight-to-safety panic."),
-            ("SPY–TLT 21d Return Gap", "SPY, TLT", spy.pct_change(21) - C["TLT"].pct_change(21), -1,
+            ("SPY–TLT 21d Return Gap", "SPY, TLT", spy.pct_change(21, fill_method=None) - C["TLT"].pct_change(21, fill_method=None), -1,
              "Stocks lagging safe bonds sharply over 1 month points to oversold washout."),
         ],
         "P5_Breadth": [
@@ -312,7 +373,7 @@ def compute_tpc_core(force_refresh=False) -> dict:
         "P1_Credit": [
             ("HYG Negative Divergence", "^GSPC, HYG", spx_near_hi - _ratio(C["HYG"], C["HYG"].rolling(63).max()), +1,
              "S&P 500 near 63d highs while junk bonds weaken beneath the surface."),
-            ("SPY vs LQD/IEF 42d Gap", "^GSPC, LQD, IEF", spx.pct_change(42) - _ratio(C["LQD"], C["IEF"]).pct_change(42), +1,
+            ("SPY vs LQD/IEF 42d Gap", "^GSPC, LQD, IEF", spx.pct_change(42, fill_method=None) - _ratio(C["LQD"], C["IEF"]).pct_change(42, fill_method=None), +1,
              "Equities sprinting ahead of investment-grade credit spreads."),
         ],
         "P2_Vol": [
@@ -334,13 +395,13 @@ def compute_tpc_core(force_refresh=False) -> dict:
              "Persistent bond losses signal rate-driven macro headwinds."),
         ],
         "P5_Breadth": [
-            ("IWM / SPY 42d Weakness", "IWM, SPY", -_ratio(C["IWM"], spy).pct_change(42), +1,
+            ("IWM / SPY 42d Weakness", "IWM, SPY", -_ratio(C["IWM"], spy).pct_change(42, fill_method=None), +1,
              "Small caps lagging large caps signals narrowing rally leadership."),
             ("XLU / XLK 63d Z-score", "XLU, XLK", _z(_ratio(C["XLU"], C["XLK"]), 63), +1,
              "Utilities quietly beating Tech hints at stealth defensive rotation."),
         ],
         "P6_Cross": [
-            ("EEM / SPY 42d Weakness", "EEM, SPY", -_ratio(C["EEM"], spy).pct_change(42), +1,
+            ("EEM / SPY 42d Weakness", "EEM, SPY", -_ratio(C["EEM"], spy).pct_change(42, fill_method=None), +1,
              "Global/EM risk lagging US equities points to tightening global liquidity."),
             ("US Dollar 63d Z-score", "UUP", _z(C["UUP"], 63), +1,
              "Rising dollar squeezes global liquidity and multinational earnings."),
