@@ -1,6 +1,4 @@
-"""Shared plain-English briefing, trigger checklist, verdict builder, and guide data for TPC v2."""
-
-
+"""Shared plain-English briefing, trigger checklist, 4-part pillar & indicator guides, and review cadence for TPC v2."""
 import math
 
 
@@ -69,7 +67,6 @@ def build_daily_briefing(core: dict, heat: dict) -> dict:
     mat = core["matrix_name"]
     hsig = heat["signal_name"]
 
-    # Identify leading pillar on each side dynamically
     prows = core["pillar_rows"]
     lead_bot = max(prows, key=lambda r: r["bot_score"] if r["bot_score"] is not None else -1)
     lead_top = max(prows, key=lambda r: r["top_score"] if r["top_score"] is not None else -1)
@@ -139,7 +136,6 @@ def build_trigger_checklist(core: dict, heat: dict) -> list[dict]:
     rows.append(_dist_row("TPC-Top → Fragile", top, 70))
     rows.append(_dist_row("TPC-Top → Extreme", top, 85))
 
-    # Timeframe alignment check for TPC-Heat
     signs = [
         ("1d", heat["spread_1d"]),
         ("5d", heat["roc5"]),
@@ -169,6 +165,305 @@ def build_trigger_checklist(core: dict, heat: dict) -> list[dict]:
         "distance": align_str,
     })
     return rows
+
+
+# ------------------------------------------------------------------ 4-PART PILLAR GUIDES
+PILLAR_GUIDE = {
+    "P1 Credit": {
+        "bottom": {
+            "what": "Watches whether corporate bonds — especially riskier high-yield 'junk' bonds (HYG) and investment-grade bonds (LQD) — are under heavy forced selling compared with safe US Treasuries (IEF) or stocks (SPY).",
+            "weight_why": "19% weight (#3 of 6). In our saved 240-indicator test (pillars_summary.json), Credit's top 25 indicators averaged score 59.8, OOS IC +0.0892, OOS V-bottom AUC 0.696, and the highest V-bottom lift of any pillar at 4.18× (+1.84% avg 21d return, 67.7% hit rate).",
+            "high_low": "High (75–100) means credit stress is stretched and starting to exhaust — historically strong rebound fuel. Low (0–40) means bond markets are calm with no panic washout.",
+            "blind_spot": "HYG didn't launch until April 2007 (LQD/IEF started Feb 2003). In slow banking/solvency crises like 2008, credit can stay deeply stressed for months before stocks finally bottom.",
+        },
+        "top": {
+            "what": "Checks for a quiet disagreement ('negative divergence') where the S&P 500 stays near recent highs while corporate bonds (HYG and LQD/IEF) quietly slip lower.",
+            "weight_why": "12.7% weight (#6 of 6). In our saved two-sided backtest (two_sided_summary.json), its two selected indicators scored 41.1 and 27.4 — strong OOS 63d ICs (+0.241 and +0.146), but weak ≥-7% drop AUCs (0.443 and 0.421), keeping its weight lowest.",
+            "high_low": "High (70–100) means stocks are running ahead of weaker credit markets. Low (0–40) means bond investors are confirming the equity uptrend.",
+            "blind_spot": "Stock buyers often ignore mild credit cracks for months before a pullback starts, and Fed liquidity programs can artificially stabilize bond ETFs.",
+        },
+    },
+    "P2 Vol": {
+        "bottom": {
+            "what": "Measures investor fear and price turbulence using the VIX ('fear gauge'), short-term vs. 3-month VIX pricing (^VIX / ^VIX3M), and how violently the S&P 500 (SPY) has actually swung.",
+            "weight_why": "24% weight (#2 of 6). In pillars_summary.json, Volatility's top 25 indicators averaged score 62.9, OOS IC +0.1049, and the #1 highest average OOS V-bottom AUC across all six pillars at 0.7681 (3.32× V-lift, 66.9% 21d hit rate).",
+            "high_low": "High (75–100) means fear is extreme and near-term insurance is expensive relative to 3-month insurance — classic capitulation territory. Low (0–40) means calm, orderly trading.",
+            "blind_spot": "Volatility spikes happen fast and can stay high through multi-week crashes (like Mar 2020 or Oct 2008). ^VIX3M only launched in July 2006.",
+        },
+        "top": {
+            "what": "Flips volatility upside down to spot 'complacency' — times when VIX is unusually quiet and short-term protection is dirt-cheap compared with 3-month protection (^VIX3M / ^VIX).",
+            "weight_why": "12.8% weight (#5 of 6). In two_sided_summary.json, its two selected indicators scored 35.3 and 33.7 with solid 63d OOS ICs (+0.236 and +0.187), though lower ≥-7% drop AUCs (0.452 and 0.399) because quiet markets can stay quiet for long stretches.",
+            "high_low": "High (70–100) means investors have stopped hedging and are exposed to any surprise shock. Low (0–40) means markets already carry healthy caution.",
+            "blind_spot": "Low volatility is a poor standalone timing tool — bull markets regularly grind higher for quarters while VIX sits in the low teens.",
+        },
+    },
+    "P3 Corr": {
+        "bottom": {
+            "what": "Tracks whether all 9 major US market sectors (Tech, Banks, Energy, Healthcare, etc.) are crashing together in lockstep panic instead of moving on their own company news.",
+            "weight_why": "28% weight (#1 of 6). In pillars_summary.json, Dispersion & Correlation ranked #1 overall: top 25 average score 74.9, #1 OOS IC at +0.1754, OOS AUC 0.7302, +2.01% avg 21d return, and #1 hit rate at 71.9%.",
+            "high_low": "High (75–100) means 'sell everything' liquidation is dominating — historically the strongest single clue that forced selling is near exhaustion. Low (0–40) means normal stock-picking.",
+            "blind_spot": "Only tracks 9 broad SPDR sectors (not individual stocks), so single-theme meltdowns (like narrow Tech pullbacks) can stay muted here even when growth stocks drop hard.",
+        },
+        "top": {
+            "what": "Watches the opposite extreme: unusually LOW sector correlation where sectors drift apart calmly and investors feel overly confident picking winners.",
+            "weight_why": "15.0% weight (#4 of 6). In two_sided_summary.json, its two selected indicators scored 48.3 and 32.6 — including the single highest OOS 63d IC of all 12 fragility indicators (+0.291 for -c21) — though moderate ≥-7% drop AUCs (0.533 and 0.483).",
+            "high_low": "High (70–100) means dispersion is unusually calm/complacent, leaving portfolios vulnerable if a macro shock forces correlation back up. Low (0–40) means macro stress is already active.",
+            "blind_spot": "Low correlation is also a normal feature of healthy bull markets, so it flags vulnerability rather than an imminent drop date.",
+        },
+    },
+    "P4 Rates": {
+        "bottom": {
+            "what": "Measures bond-market swings (TLT 21d realized volatility), sharp drops in the 10-year Treasury yield (^TNX), and whether safe bonds have sharply outperformed stocks over the past month.",
+            "weight_why": "8% weight (#5 of 6). In pillars_summary.json, Rates & Macro's top 25 averaged score 47.1, OOS IC +0.0786, and the lowest average OOS AUC of the six pillars at 0.5486 (2.46× V-lift, 71.2% 21d hit rate).",
+            "high_low": "High (75–100) means a flight-to-safety bond rush is underway — typical of growth scares that often set up equity rebounds. Low (0–40) means orderly rate moves.",
+            "blind_spot": "Built for deflation/growth scares (when bonds rally as stocks fall). During inflation-driven rate shocks like 2022, stocks AND bonds fell together, temporarily breaking flight-to-safety signals.",
+        },
+        "top": {
+            "what": "Watches fast-rising 10-year Treasury yields (^TNX 63d jump) and sustained losses in long-term bonds (TLT 126d drawdown) that squeeze stock valuations.",
+            "weight_why": "21.7% weight (tied #1 of 6). In two_sided_summary.json, Rates & Macro produced the #1 highest-scoring TPC-Top indicator (10Y Yield Spike: score 70.2, OOS ≥-7% drop AUC 0.651, IC +0.229) plus TLT Drawdown Stress (score 46.9, AUC 0.610).",
+            "high_low": "High (70–100) means rising yields are actively tightening financial conditions and pressuring stocks. Low (0–40) means interest rates are calm or falling.",
+            "blind_spot": "Rising yields during early economic recoveries can actually accompany rising stocks; this signal works best when rates jump abruptly from already-stretched valuations.",
+        },
+    },
+    "P5 Breadth": {
+        "bottom": {
+            "what": "Measures internal market damage: how deep the S&P 500's 3-month pullback is, how few of the 9 sectors remain above their 50-day average, and whether short-term momentum (14d RSI) is oversold.",
+            "weight_why": "17% weight (#4 of 6). In pillars_summary.json, Factor & Breadth's top 25 averaged score 59.4, OOS IC +0.0863, OOS AUC 0.7227, 3.20× V-lift (+1.79% avg 21d, 68.2% hit rate).",
+            "high_low": "High (75–100) means damage is broad and deeply oversold — good rebound territory. Low (0–40) means most sectors are healthy and trading above trend.",
+            "blind_spot": "Oversold markets can get MORE oversold during true bear markets. Breadth uses 9 sector ETFs (equal weight), not all 500 individual stocks.",
+        },
+        "top": {
+            "what": "Detects stealth weakening under a calm S&P 500: small-cap stocks (IWM) lagging large caps (SPY), and defensive Utilities (XLU) quietly beating Tech (XLK).",
+            "weight_why": "16.2% weight (#3 of 6). In two_sided_summary.json, both indicators showed standout OOS ≥-7% drop AUCs (IWM/SPY: 0.612, 1.27× lift; XLU/XLK: 0.621, highest lift of all 12 at 1.45×) with scores 48.8 and 38.9.",
+            "high_low": "High (70–100) means money is quietly narrowing into safer corners before the headline index falls. Low (0–40) means broad risk-on participation.",
+            "blind_spot": "Notice XLU/XLK had a slightly negative OOS 63d return IC (-0.097) even though its ≥-7% drop AUC was strong (0.621) — meaning it catches sharp air-pockets better than slow drifts.",
+        },
+    },
+    "P6 Cross": {
+        "bottom": {
+            "what": "Scans global macro outside US stocks: commodities (DBC) dropping sharply, emerging-market stocks (EEM) oversold, and investors piling into gold (GLD) relative to SPY.",
+            "weight_why": "4% weight (#6 of 6). In pillars_summary.json, Cross-Asset ranked last across all six pillars: top 25 average score 34.1, OOS IC +0.0201, OOS AUC 0.5835, 2.10× V-lift (+0.92% avg 21d, 63.2% hit rate).",
+            "high_low": "High (75–100) means global growth assets are washed out while safe-haven gold surges. Low (0–40) means global assets are steady.",
+            "blind_spot": "Lightly weighted (4%) on purpose because commodity/EM swings can reflect oil supply shocks or China policy rather than US stock bottoms. DBC launched Feb 2006; GLD Nov 2004.",
+        },
+        "top": {
+            "what": "Monitors global liquidity stress via emerging-market stocks lagging the S&P 500 (EEM/SPY) and a surging US dollar (UUP).",
+            "weight_why": "21.7% weight (tied #1 of 6). In two_sided_summary.json, Cross-Asset produced the #2 and #3 highest-scoring TPC-Top indicators: EEM/SPY Global Lag (score 59.0, IC +0.197, AUC 0.573) and UUP Dollar Surge (score 58.4, IC +0.166, AUC 0.585, 1.17× lift).",
+            "high_low": "High (70–100) means global markets and a strong dollar are flashing tightening liquidity ahead of US stocks. Low (0–40) means global risk appetite supports US equities.",
+            "blind_spot": "UUP only began trading in early 2007. A rising dollar can also persist during strong US-led rallies if US growth simply outpaces Europe and Asia.",
+        },
+    },
+}
+
+
+# ------------------------------------------------------------------ 4-PART INDICATOR GUIDES (ALL 32)
+INDICATOR_GUIDE = {
+    # === TPC-BOTTOM (20) ===
+    ("TPC-Bottom", "HYG / SPY 63d Z-score"): {
+        "what": "Compares high-yield junk bonds (HYG) to stocks (SPY) over the past 3 months (63 trading days), standardized so extreme swings stand out.",
+        "why": "P1 #1 rank (P1_29, score 84.9): OOS 21d IC +0.1905, OOS AUC 0.8866, avg 21d +2.10%, hit 65.5%, 4.60× V-lift. Chosen over raw HYG/SPY momentum because the 63d z-score normalizes bond vs. stock volatility.",
+        "high_low": "High (75–100) = junk bonds stopped falling faster than stocks (credit stabilizing). Low (0–30) = credit lagging stocks or normal bull trend.",
+        "blind_spot": "HYG data begins May 2007 (pre-2007 falls back to other P1 indicators). Can stay elevated in choppy range-bound pullbacks.",
+    },
+    ("TPC-Bottom", "HYG / IEF 63d Drawdown"): {
+        "what": "Measures how far junk bonds (HYG) have fallen below safe 7–10 year Treasuries (IEF) relative to their 3-month high.",
+        "why": "P1 #2 rank (P1_06, score 77.5): OOS 21d IC +0.1281, OOS AUC 0.8001, avg 21d +2.94%, hit 70.5%, highest P1 V-lift at 6.26×. Captures credit-spread stress separately from stock price action.",
+        "high_low": "High (75–100) = deep junk-bond drawdown vs. Treasuries (forced selling washout). Low (0–30) = tight, healthy credit spreads.",
+        "blind_spot": "HYG history starts May 2007. In prolonged recessions (2008–09), junk spreads can widen repeatedly before a final bottom.",
+    },
+    ("TPC-Bottom", "HYG–SPY 21d Correlation"): {
+        "what": "Checks how tightly daily moves of junk bonds (HYG) and stocks (SPY) have tracked each other over the past month (21 trading days).",
+        "why": "P1 #3 rank (P1_33, score 73.4): OOS 21d IC +0.1240, OOS AUC 0.7251, avg 21d +2.29%, highest P1 21d hit rate at 76.4% (2.59× V-lift). Captures cross-market lockstep rather than price level.",
+        "high_low": "High (75–100) = credit and equities moving almost identically (broad macro liquidation). Low (0–30) = independent trading.",
+        "blind_spot": "HYG history starts Apr 2007. Correlation can also drift high briefly during gentle macro-driven rallies.",
+    },
+    ("TPC-Bottom", "LQD / IEF 63d Drawdown"): {
+        "what": "Measures how far investment-grade corporate bonds (LQD) have dropped relative to safe Treasuries (IEF) off their 3-month peak.",
+        "why": "P1 #8 rank (P1_25, score 68.4): OOS 21d IC +0.0783, OOS AUC 0.8864, avg 21d +1.99%, hit 68.2%, 5.77× V-lift. Chosen over HYG/LQD (#5) and BKLN (#6) because LQD has earlier history (Feb 2003 / backtest start Jan 2005) and tracks safer corporate credit.",
+        "high_low": "High (75–100) = even high-quality corporate bonds are seeing forced selling. Low (0–30) = calm investment-grade credit.",
+        "blind_spot": "Lower sensitivity to small equity pullbacks than HYG, and sensitive to sudden Treasury yield spikes (like 2022).",
+    },
+    ("TPC-Bottom", "SPY 63d Realized Vol"): {
+        "what": "Measures how large the S&P 500's (SPY) actual daily percentage swings have been over the past 3 months (annualized).",
+        "why": "P2 #1 rank (P2_31, score 83.7): OOS 21d IC +0.1869, OOS AUC 0.8372, avg 21d +2.03%, hit 67.4%, 4.62× V-lift. Smoother and less noisy than 5d/10d realized vol.",
+        "high_low": "High (75–100) = extended turbulent market where fear is deeply priced in. Low (0–30) = quiet, steady tape.",
+        "blind_spot": "Backward-looking 3-month window reacts slowly to sudden crashes and stays elevated after the rebound has already started.",
+    },
+    ("TPC-Bottom", "VIX Level"): {
+        "what": "Reads the Cboe Volatility Index (^VIX) — the market's 30-day expected swing size priced into S&P 500 options.",
+        "why": "P2 #2 rank (P2_01, score 81.5): OOS 21d IC +0.1672, standout OOS AUC 0.9114, avg 21d +2.03%, hit 67.6%, 5.43× V-lift. Chosen as the core forward-looking fear anchor.",
+        "high_low": "High (75–100) = acute investor panic (options expensive). Low (0–30) = calm/complacent option pricing.",
+        "blind_spot": "A high VIX alone cannot distinguish a quick 2-week scare from the start of a multi-month bear market (e.g., Sep 2008).",
+    },
+    ("TPC-Bottom", "VIX / VIX3M Ratio"): {
+        "what": "Divides 30-day VIX by 3-month VIX (^VIX3M) to see if investors are panicking harder about 'right now' than 'next quarter'.",
+        "why": "P2 #3 rank (P2_13, score 79.6): OOS 21d IC +0.1727, OOS AUC 0.8638, avg 21d +1.72%, hit 68.5%, 4.41× V-lift. Adds term-structure shape that raw VIX level misses.",
+        "high_low": "High (75–100, ratio > 1.0 = 'backwardation') = acute near-term panic typical of V-bottom troughs. Low (0–30) = normal upward-sloping fear curve.",
+        "blind_spot": "^VIX3M launched July 2006 (not active in 2000–mid-2006). Can briefly invert during event-specific scares like elections.",
+    },
+    ("TPC-Bottom", "SPY 21d Realized Vol"): {
+        "what": "Measures actual daily S&P 500 swing size over the past month (21 trading days, annualized).",
+        "why": "P2 #4 rank (P2_30, score 78.0): OOS 21d IC +0.1617, OOS AUC 0.8803, avg 21d +1.65%, hit 66.2%, 4.98× V-lift. Faster than 63d RV to catch sharp V-shaped flushes.",
+        "high_low": "High (75–100) = violent 1-month price swings consistent with capitulation. Low (0–30) = calm tape.",
+        "blind_spot": "Sensitive to a single outlier crash day dropping into or out of the 21-day window.",
+    },
+    ("TPC-Bottom", "Sector 21d Avg Correlation"): {
+        "what": "Calculates the average pairwise correlation across the 9 major SPDR US sector ETFs over the past month.",
+        "why": "P3 #1 rank (P3_02, score 93.1 — #1 across ALL 240 indicators): OOS 21d IC +0.2639, OOS AUC 0.8163, avg 21d +3.23%, hit 78.4%, 3.77× V-lift. Duplicate PCA1 proxy (#2) was excluded as redundant.",
+        "high_low": "High (75–100) = all 9 sectors moving in lockstep ('macro selling everything'). Low (0–30) = healthy dispersion where sectors trade independently.",
+        "blind_spot": "Only covers 9 broad sectors; misses narrow meltdowns concentrated inside just 1–2 sectors like Tech.",
+    },
+    ("TPC-Bottom", "Sector 42d Avg Correlation"): {
+        "what": "Same lockstep check across the 9 SPDR sectors, smoothed over a 2-month (42 trading day) window.",
+        "why": "P3 #3 rank (P3_03, score 92.3): OOS 21d IC +0.2190, OOS AUC 0.7953, avg 21d +3.15%, hit 76.1%, 3.91× V-lift. Filters out brief 1-week correlation blips.",
+        "high_low": "High (75–100) = sustained broad liquidation over two months. Low (0–30) = calm stock-picking backdrop.",
+        "blind_spot": "Slower to turn down after a sharp V-bottom reversal begins.",
+    },
+    ("TPC-Bottom", "Corr × Vol Panic Product"): {
+        "what": "Multiplies positive 21d sector correlation by SPY's 21d realized volatility so it only spikes when markets are BOTH swinging wildly AND moving together.",
+        "why": "P3 #10 rank (P3_40, score 85.7): OOS 21d IC +0.2284, standout OOS AUC 0.8659, avg 21d +1.66%, hit 64.2%, highest P3 V-lift at 4.78×. Separates true panic from calm high-correlation drifts.",
+        "high_low": "High (75–100) = systemic panic liquidation. Low (0–30) = normal or quiet market.",
+        "blind_spot": "Can stay very low during slow grinding selloffs with modest daily swings.",
+    },
+    ("TPC-Bottom", "TLT 21d Realized Vol"): {
+        "what": "Measures how wildly long-term US Treasury bonds (TLT) have swung over the past month — a free proxy for the MOVE bond-volatility index.",
+        "why": "P4 #1 rank (P4_20, score 72.7): OOS 21d IC +0.1425, OOS AUC 0.7765, avg 21d +1.94%, hit 65.0%, 4.05× V-lift.",
+        "high_low": "High (75–100) = major bond-market shock forcing policy/growth repricing. Low (0–30) = orderly bond trading.",
+        "blind_spot": "TLT tracks 20+ year bonds (launched Jul 2002), so it is heavily sensitive to inflation surprises as well as equity panics.",
+    },
+    ("TPC-Bottom", "10Y Yield 252d Z-score"): {
+        "what": "Compares today's 10-year Treasury yield (^TNX) against its 1-year (252d) average and flips the sign so sharp yield DROPS score higher.",
+        "why": "P4 #2 rank (P4_03, score 67.4): OOS 21d IC +0.1750, OOS AUC 0.5588, avg 21d +2.63%, hit 73.7%, 3.29× V-lift.",
+        "high_low": "High (75–100) = yields plunged vs. the past year (classic flight-to-safety scare). Low (0–30) = yields rising or near 1-year highs.",
+        "blind_spot": "Misreads inflation-driven equity selloffs (like 2022) where yields surged instead of plunging during stock bottoms.",
+    },
+    ("TPC-Bottom", "SPY–TLT 21d Return Gap"): {
+        "what": "Takes SPY's 1-month return minus TLT's 1-month return (flipped so stocks lagging safe bonds sharply scores highest).",
+        "why": "P4 #3 rank (P4_39, score 61.6): OOS 21d IC +0.0820, OOS AUC 0.6978, avg 21d +2.11%, hit 68.7%, highest P4 V-lift at 4.85×.",
+        "high_low": "High (75–100) = stocks trailed long Treasuries dramatically over 1 month (risk-off extreme). Low (0–30) = stocks beating bonds.",
+        "blind_spot": "Weakened during 2022–2023 when TLT fell alongside SPY (positive stock-bond correlation).",
+    },
+    ("TPC-Bottom", "S&P 500 63d Drawdown"): {
+        "what": "Measures how far the S&P 500 (^GSPC) sits below its highest close of the past 3 months (63 trading days).",
+        "why": "P5 #1 rank (P5_40, score 83.4): OOS 21d IC +0.1730, highest OOS AUC in the entire 240-indicator library at 0.9365, avg 21d +2.46%, hit 68.0%, 5.78× V-lift.",
+        "high_low": "High (75–100) = deep quarterly selloff (stretched downside rubber band). Low (0–30) = trading right near 3-month highs.",
+        "blind_spot": "Pure price drawdown — fires early during multi-quarter bear markets (2001–02, 2008) before the final bottom.",
+    },
+    ("TPC-Bottom", "% Sectors > 50d MA"): {
+        "what": "Counts how many of the 9 SPDR sectors are trading above their 50-day moving average (flipped so FEWER sectors above trend scores higher).",
+        "why": "P5 #2 rank (P5_03, score 82.2): OOS 21d IC +0.1473, OOS AUC 0.8762, avg 21d +2.90%, hit 73.7%, 5.48× V-lift. Chosen over 20d/100d/200d duplicates for best balance of speed and signal.",
+        "high_low": "High (75–100) = almost all 9 sectors broken below 50d trend (washed-out breadth). Low (0–30) = broad uptrend.",
+        "blind_spot": "Quantized in 11% steps (1/9 of sectors); can hug 0/9 for weeks during severe bear markets.",
+    },
+    ("TPC-Bottom", "S&P 500 14d RSI"): {
+        "what": "Classic 14-day momentum oscillator on the S&P 500, flipped so lower (more oversold) RSI readings produce a higher rebound score.",
+        "why": "P5 #3 rank (P5_38, score 76.4): OOS 21d IC +0.1400, OOS AUC 0.8394, avg 21d +2.39%, hit 69.9%, 4.07× V-lift.",
+        "high_low": "High (75–100) = short-term oversold stretch. Low (0–30) = strong upward momentum or overbought.",
+        "blind_spot": "RSI can stay oversold and bounce weakly ('dead-cat bounces') repeatedly in primary downtrends.",
+    },
+    ("TPC-Bottom", "Commodities 63d Z-score"): {
+        "what": "Tracks the broad commodity basket (DBC) vs. its 3-month average (flipped so sharp commodity drops score higher).",
+        "why": "P6 #1 rank (P6_22, score 59.6): OOS 21d IC +0.1372, OOS AUC 0.7025, avg 21d +0.75%, hit 60.0%, 2.50× V-lift. Best-performing Cross-Asset indicator in the 240-indicator sweep.",
+        "high_low": "High (75–100) = sharp drop in commodities signaling a global growth scare. Low (0–30) = steady or rising commodity prices.",
+        "blind_spot": "DBC launched Feb 2006. Heavily influenced by OPEC/energy supply headlines unrelated to US stock valuations.",
+    },
+    ("TPC-Bottom", "Emerging Mkts 14d RSI"): {
+        "what": "Classic 14-day RSI on Emerging Market stocks (EEM), flipped so deeply oversold EM readings score higher.",
+        "why": "P6 #2 rank (P6_27, score 56.8): OOS 21d IC +0.0800, OOS AUC 0.7293, avg 21d +0.99%, hit 63.8%, 2.32× V-lift.",
+        "high_low": "High (75–100) = global risk-off selling has hit emerging markets hard. Low (0–30) = calm or rising EM equities.",
+        "blind_spot": "EEM launched Apr 2003 (backtest start Jan 2005). Local China or currency policy news can trigger false signals.",
+    },
+    ("TPC-Bottom", "GLD / SPY 63d Z-score"): {
+        "what": "Measures whether gold (GLD) is surging relative to US stocks (SPY) over the past 3 months.",
+        "why": "P6 #3 rank (P6_07, score 56.5): OOS 21d IC +0.0426, OOS AUC 0.7735, avg 21d +1.40%, hit 62.9%, 2.85× V-lift.",
+        "high_low": "High (75–100) = acute safe-haven rotation into gold vs. stocks. Low (0–30) = stocks outperforming gold comfortably.",
+        "blind_spot": "GLD launched Nov 2004. Central-bank gold buying or inflation narratives can push GLD/SPY higher without an equity panic.",
+    },
+
+    # === TPC-TOP (12) ===
+    ("TPC-Top", "HYG Negative Divergence"): {
+        "what": "Compares how close the S&P 500 is to its 63d high vs. how close junk bonds (HYG) are to theirs — spiking when stocks stay high while HYG slips.",
+        "why": "Selected P1 TPC-Top indicator (score 41.1, two_sided_summary.json): OOS 63d IC +0.241, OOS ≥-7% drop AUC 0.443, 1.14× lift. Captures credit divergence directly at market highs.",
+        "high_low": "High (70–100) = stocks near highs while junk bonds weaken. Low (0–30) = credit moving in step with stocks.",
+        "blind_spot": "HYG data begins May 2007. Equity rallies can ignore modest credit divergence for weeks or months.",
+    },
+    ("TPC-Top", "SPY vs LQD/IEF 42d Gap"): {
+        "what": "Measures whether the S&P 500 has outrun investment-grade credit spreads (LQD/IEF) over the past 2 months (42 trading days).",
+        "why": "Selected P1 TPC-Top indicator (score 27.4, two_sided_summary.json): OOS 63d IC +0.146, OOS ≥-7% drop AUC 0.421, 0.67× lift. Complements HYG using safer corporate bonds (earlier Feb 2003 start).",
+        "high_low": "High (70–100) = stocks sprinting well ahead of investment-grade bonds. Low (0–30) = credit keeping pace with stocks.",
+        "blind_spot": "Weak standalone ≥-7% drop AUC (0.421) — works best as a confirming piece alongside Rates and Breadth.",
+    },
+    ("TPC-Top", "VIX3M / VIX Contango"): {
+        "what": "Divides 3-month VIX (^VIX3M) by 30-day VIX (^VIX) to spot steep 'contango' — times when short-term insurance is unusually cheap.",
+        "why": "Selected P2 TPC-Top indicator (score 35.3, two_sided_summary.json): OOS 63d IC +0.236, OOS ≥-7% drop AUC 0.452, 0.74× lift. Direct mirror of TPC-Bottom's term-structure signal.",
+        "high_low": "High (70–100) = heavy short-term complacency vulnerable to sudden vol spikes. Low (0–30) = elevated near-term caution.",
+        "blind_spot": "^VIX3M launched Jul 2006. Steep contango is common during calm bull markets and rarely times the exact peak day.",
+    },
+    ("TPC-Top", "Low VIX 126d Z-score"): {
+        "what": "Checks whether VIX is unusually low relative to its past 6 months (126 trading days), flipped so quieter VIX scores higher.",
+        "why": "Selected P2 TPC-Top indicator (score 33.7, two_sided_summary.json): OOS 63d IC +0.187, OOS ≥-7% drop AUC 0.399, 0.82× lift.",
+        "high_low": "High (70–100) = unusually quiet, unhedged market. Low (0–30) = VIX elevated vs. the past 6 months.",
+        "blind_spot": "Lowest ≥-7% drop AUC (0.399) of the 12 TPC-Top indicators — quiet markets often stay quiet far longer than expected.",
+    },
+    ("TPC-Top", "Low 21d Sector Corr"): {
+        "what": "Takes the negative of 21-day average pairwise correlation across the 9 SPDR sectors so very low correlation scores highest.",
+        "why": "Selected P3 TPC-Top indicator (score 48.3, two_sided_summary.json): #1 highest OOS 63d IC of ALL 12 TPC-Top indicators at +0.291, OOS ≥-7% drop AUC 0.533, 0.65× lift.",
+        "high_low": "High (70–100) = sectors drifting independently in calm stock-picking mode. Low (0–30) = sectors moving together under stress.",
+        "blind_spot": "Low correlation is also healthy during steady bull phases; acts as a backdrop vulnerability score rather than a timing trigger.",
+    },
+    ("TPC-Top", "Low 63d Corr Z-score"): {
+        "what": "Compares 3-month sector correlation (c63) against its 6-month baseline, flipped so sustained calm dispersion scores highest.",
+        "why": "Selected P3 TPC-Top indicator (score 32.6, two_sided_summary.json): OOS 63d IC +0.145, OOS ≥-7% drop AUC 0.483, 0.76× lift. Smooths out noisy 1-month dispersion dips.",
+        "high_low": "High (70–100) = prolonged complacent dispersion. Low (0–30) = rising macro correlation.",
+        "blind_spot": "Slow-moving 63d/126d windows lag sudden shock selloffs.",
+    },
+    ("TPC-Top", "10Y Yield 63d Surge"): {
+        "what": "Measures how much the 10-year Treasury yield (^TNX) has jumped over the past 3 months (63 trading days).",
+        "why": "P4 #1 / #1 overall TPC-Top indicator (score 70.2, two_sided_summary.json & top_fragility_candidates.csv): OOS 63d IC +0.229, #1 OOS ≥-7% drop AUC at 0.651, ≥-10% AUC 0.622, 0.97× lift.",
+        "high_low": "High (70–100) = rapid rise in borrowing costs squeezing equity multiples. Low (0–30) = stable or falling bond yields.",
+        "blind_spot": "During early post-recession recoveries, rising yields often reflect healthy growth rather than equity danger.",
+    },
+    ("TPC-Top", "TLT 126d Bond Drawdown"): {
+        "what": "Measures how far long-term Treasuries (TLT) sit below their 6-month (126d) high, flipped so deeper bond losses score higher.",
+        "why": "Selected P4 TPC-Top indicator (score 46.9, two_sided_summary.json): OOS 63d IC +0.073, OOS ≥-7% drop AUC 0.610, 1.03× lift. Adds persistent duration stress beyond 63d yield jumps.",
+        "high_low": "High (70–100) = sustained bond-market selloff creating valuation headwinds. Low (0–30) = bonds holding near 6-month highs.",
+        "blind_spot": "TLT launched Jul 2002. Works best in rate-tightening regimes (2018, 2022–23); less informative in deflationary eras.",
+    },
+    ("TPC-Top", "IWM / SPY 42d Weakness"): {
+        "what": "Measures how much small-cap stocks (IWM) have lagged the S&P 500 (SPY) over the past 2 months (42 trading days).",
+        "why": "Selected P5 TPC-Top indicator (score 48.8, two_sided_summary.json): OOS 63d IC +0.053, #3 OOS ≥-7% drop AUC at 0.612, 1.27× lift. Spots narrowing market leadership early.",
+        "high_low": "High (70–100) = rally carried mainly by mega-caps while smaller stocks fade. Low (0–30) = broad small-cap confirmation.",
+        "blind_spot": "Mega-cap tech leadership can persist for quarters while IWM lags (e.g., 2023–2024).",
+    },
+    ("TPC-Top", "XLU / XLK 63d Z-score"): {
+        "what": "Compares defensive Utilities (XLU) to Tech (XLK) over 3 months — spiking when safe dividend stocks quietly beat growth.",
+        "why": "Selected P5 TPC-Top indicator (score 38.9, two_sided_summary.json): #2 OOS ≥-7% drop AUC at 0.621 and #1 highest lift of all 12 indicators at 1.45× (note: OOS 63d return IC was -0.097, so it warns on air-pockets better than slow drifts).",
+        "high_low": "High (70–100) = stealth defensive rotation beneath the surface. Low (0–30) = Tech leading comfortably.",
+        "blind_spot": "Utilities are also rate-sensitive; sudden yield drops can lift XLU even during calm markets.",
+    },
+    ("TPC-Top", "EEM / SPY 42d Weakness"): {
+        "what": "Tracks emerging-market stocks (EEM) lagging US large caps (SPY) over the past 2 months (42 trading days).",
+        "why": "P6 #1 / #2 overall TPC-Top indicator (score 59.0, two_sided_summary.json & top_fragility_candidates.csv): OOS 63d IC +0.197, OOS ≥-7% drop AUC 0.573, ≥-10% AUC 0.583, 1.06× lift.",
+        "high_low": "High (70–100) = global risk appetite weakening ahead of US stocks. Low (0–30) = global markets keeping pace.",
+        "blind_spot": "EEM launched Apr 2003. Single-country news (e.g., China stimulus/regulation) can temporarily distort EM vs. US.",
+    },
+    ("TPC-Top", "US Dollar 63d Z-score"): {
+        "what": "Tracks whether the US Dollar ETF (UUP) is surging above its 3-month (63d) average.",
+        "why": "P6 #2 / #3 overall TPC-Top indicator (score 58.4, two_sided_summary.json & top_fragility_candidates.csv): OOS 63d IC +0.166, OOS ≥-7% drop AUC 0.585, ≥-10% AUC 0.600, 1.17× lift.",
+        "high_low": "High (70–100) = surging dollar tightening global liquidity and pressuring multinational earnings. Low (0–30) = stable or easing dollar.",
+        "blind_spot": "UUP launched Mar 2007 (backtest start Mar 2007). A strong dollar driven by booming US growth does not always stall the S&P 500.",
+    },
+}
+
+
+REVIEW_CADENCE_NOTE = (
+    "Why NOT auto-swap indicators with an LLM? Automatically replacing indicators whenever one lags for a month "
+    "destroys historical comparability and introduces severe overfitting ('chasing noise'). Instead, review pillars "
+    "every 3–6 months with a disciplined out-of-sample check: compare the live indicator's rolling OOS IC and "
+    "drop/rebound AUC against unused candidates in quant_lab/results/ (and test over a full multi-year holdout "
+    "window before swapping). Example prompt every 3–6 months: \"Review TPC-Top P4 Rates — check whether its "
+    "selected indicators still hold up out-of-sample vs. the other P4 candidates.\""
+)
 
 
 WHAT_TO_WATCH = [

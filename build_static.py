@@ -20,9 +20,12 @@ from guide_content import (
     BOTTOM_BANDS,
     CHART_CAPTIONS,
     HEAT_REGIMES,
+    INDICATOR_GUIDE,
     LIMITATIONS,
     MATRIX_QUADRANTS,
     PERCENTILE_EXPLAINER,
+    PILLAR_GUIDE,
+    REVIEW_CADENCE_NOTE,
     REAL_EXAMPLES,
     TOP_BANDS,
     WHAT_TO_WATCH,
@@ -187,6 +190,57 @@ def build_index_html(out_path=None, force_refresh=False):
         )
     ind_rows = "".join(ind_row_parts)
 
+    def _pillar_card_html(p):
+        pname = str(p.get("pillar") or "—")
+        pg = PILLAR_GUIDE.get(pname, {})
+        bg = pg.get("bottom", {})
+        tg = pg.get("top", {})
+        return (
+            f"<details class='guide-det'>"
+            f"<summary><b>{htmllib.escape(pname)}</b> "
+            f"<span class='muted'>· Bot {_fmt(p.get('bot_score'), '.1f')} ({htmllib.escape(str(p.get('bot_wt') or '—'))}) · "
+            f"Top {_fmt(p.get('top_score'), '.1f')} ({htmllib.escape(str(p.get('top_wt') or '—'))})</span></summary>"
+            f"<div class='guide-body grid2'>"
+            f"<div class='gside gside-bot'>"
+            f"<div class='gside-hdr'>TPC-Bottom Side ({htmllib.escape(str(p.get('bot_wt') or '—'))} wt)</div>"
+            f"<p><b>What it measures:</b> {htmllib.escape(bg.get('what', '—'))}</p>"
+            f"<p><b>Why this weight:</b> {htmllib.escape(bg.get('weight_why', '—'))}</p>"
+            f"<p><b>High vs. Low:</b> {htmllib.escape(bg.get('high_low', '—'))}</p>"
+            f"<p><b>Blind spot:</b> {htmllib.escape(bg.get('blind_spot', '—'))}</p>"
+            f"</div>"
+            f"<div class='gside gside-top'>"
+            f"<div class='gside-hdr'>TPC-Top Side ({htmllib.escape(str(p.get('top_wt') or '—'))} wt)</div>"
+            f"<p><b>What it measures:</b> {htmllib.escape(tg.get('what', '—'))}</p>"
+            f"<p><b>Why this weight:</b> {htmllib.escape(tg.get('weight_why', '—'))}</p>"
+            f"<p><b>High vs. Low:</b> {htmllib.escape(tg.get('high_low', '—'))}</p>"
+            f"<p><b>Blind spot:</b> {htmllib.escape(tg.get('blind_spot', '—'))}</p>"
+            f"</div>"
+            f"</div></details>"
+        )
+
+    pillar_deep_html = "".join(_pillar_card_html(p) for p in core["pillar_rows"])
+
+    ind_deep_parts = []
+    for r in core["indicator_rows"]:
+        side = str(r.get("side") or "")
+        name = str(r.get("indicator") or "")
+        ig = INDICATOR_GUIDE.get((side, name), {})
+        scr_s = _fmt(r.get("score"), ".1f", fallback="—")
+        ind_deep_parts.append(
+            f"<details class='guide-det ind-det' data-side='{htmllib.escape(side)}'>"
+            f"<summary><span class='badge {_badge_cls(r.get('status'))}'>{htmllib.escape(str(r.get('status') or 'No Data'))}</span> "
+            f"<b>{htmllib.escape(name)}</b> "
+            f"<span class='muted'>· {htmllib.escape(side)} · {htmllib.escape(str(r.get('pillar') or ''))} · "
+            f"{htmllib.escape(str(r.get('tickers') or ''))} · Score {scr_s}</span></summary>"
+            f"<div class='guide-body'>"
+            f"<p><b>What it measures:</b> {htmllib.escape(ig.get('what', str(r.get('meaning') or '—')))}</p>"
+            f"<p><b>Why it was chosen:</b> {htmllib.escape(ig.get('why', '—'))}</p>"
+            f"<p><b>How to read High vs. Low:</b> {htmllib.escape(ig.get('high_low', '—'))}</p>"
+            f"<p><b>Blind spot / limitation:</b> {htmllib.escape(ig.get('blind_spot', '—'))}</p>"
+            f"</div></details>"
+        )
+    ind_deep_html = "".join(ind_deep_parts)
+
     def _tbl_rows(tuples):
         return "".join("<tr>" + "".join(f"<td>{htmllib.escape(str(c))}</td>" for c in row) + "</tr>" for row in tuples)
 
@@ -297,6 +351,18 @@ button.primary{{background:#0f172a;color:#fff;border-color:#0f172a}}
 .filter-row{{display:grid;grid-template-columns:180px 1fr;gap:10px;margin-bottom:12px}}
 @media(max-width:600px){{.filter-row{{grid-template-columns:1fr}}}}
 ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
+.guide-det{{border:1px solid #e2e8f0;border-radius:12px;background:#fbfcfd;margin-bottom:8px;overflow:hidden}}
+.guide-det>summary{{cursor:pointer;padding:10px 13px;font-size:13.2px;list-style:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center}}
+.guide-det>summary::-webkit-details-marker{{display:none}}
+.guide-det>summary::before{{content:'▸';color:#64748b;font-size:12px;margin-right:2px;transition:transform 0.15s ease}}
+.guide-det[open]>summary::before{{content:'▾'}}
+.guide-det[open]>summary{{border-bottom:1px solid #e2e8f0;background:#f8fafc}}
+.guide-body{{padding:12px 14px;font-size:13px;color:#334155;line-height:1.5}}
+.guide-body p{{margin:0 0 6px}}.guide-body p:last-child{{margin-bottom:0}}
+.gside{{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px}}
+.gside-bot{{border-top:3px solid #059669}}.gside-top{{border-top:3px solid #d97706}}
+.gside-hdr{{font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.03em;margin-bottom:6px;color:#0f172a}}
+.review-box{{background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:14px 16px;font-size:13.3px;color:#78350f;line-height:1.55;margin-top:16px}}
 {charts_css()}
 </style>
 </head>
@@ -436,6 +502,8 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
           <tbody>{p_rows}</tbody>
         </table>
       </div>
+      <h3 style="margin-top:16px">Pillar Deep-Dives (Click to Expand: What / Why Weighted / High vs. Low / Blind Spot)</h3>
+      {pillar_deep_html}
     </div>
 
     <div class="card">
@@ -472,6 +540,8 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
           <tbody>{ind_rows}</tbody>
         </table>
       </div>
+      <h3 style="margin-top:16px">All 32 Indicator Deep-Dive Cards (Synced With Filter &amp; Search Above)</h3>
+      <div id="indDeepList">{ind_deep_html}</div>
     </div>
   </section>
 
@@ -506,9 +576,13 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
         <ul>{examples_li}</ul>
       </div>
       <div class="card">
-        <h2>The 6 Pillars (P1–P6)</h2>
-        <ul>{pillars_li}</ul>
+        <h2>The 6 Pillars (P1–P6) — 4-Part Guide</h2>
+        {pillar_deep_html}
       </div>
+    </div>
+    <div class="card">
+      <h2>How to Review &amp; Upgrade Indicators Safely</h2>
+      <div class="review-box" style="margin-top:0">{htmllib.escape(REVIEW_CADENCE_NOTE)}</div>
     </div>
     <div class="card">
       <h2>Honest Limitations &amp; Refresh Behavior</h2>
@@ -572,6 +646,7 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
   const sideSel = document.getElementById("sideFilter");
   const indSearch = document.getElementById("indSearch");
   const rows = Array.from(document.querySelectorAll("#indTable tbody tr"));
+  const deepCards = Array.from(document.querySelectorAll("#indDeepList .ind-det"));
   function filterInds() {{
     const s = sideSel.value;
     const q = (indSearch.value || "").trim().toLowerCase();
@@ -579,6 +654,11 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
       const matchSide = (s === "ALL" || tr.dataset.side === s);
       const matchQ = (!q || tr.textContent.toLowerCase().includes(q));
       tr.style.display = (matchSide && matchQ) ? "" : "none";
+    }});
+    deepCards.forEach(det => {{
+      const matchSide = (s === "ALL" || det.dataset.side === s);
+      const matchQ = (!q || det.textContent.toLowerCase().includes(q));
+      det.style.display = (matchSide && matchQ) ? "" : "none";
     }});
   }}
   sideSel.addEventListener("change", filterInds);

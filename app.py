@@ -19,9 +19,12 @@ from guide_content import (
     BOTTOM_BANDS,
     CHART_CAPTIONS,
     HEAT_REGIMES,
+    INDICATOR_GUIDE,
     LIMITATIONS,
     MATRIX_QUADRANTS,
     PERCENTILE_EXPLAINER,
+    PILLAR_GUIDE,
+    REVIEW_CADENCE_NOTE,
     REAL_EXAMPLES,
     TOP_BANDS,
     WHAT_TO_WATCH,
@@ -343,6 +346,19 @@ with tab_pi:
     p_df = pd.DataFrame(core["pillar_rows"])
     st.dataframe(p_df[["pillar", "bot_wt", "bot_score", "bot_delta", "bot_status", "top_wt", "top_score", "top_delta", "top_status", "description"]], use_container_width=True, hide_index=True)
 
+    with st.expander("Pillar Deep-Dives: What It Measures / Why Weighted / High vs. Low / Blind Spot", expanded=False):
+        for pr in core["pillar_rows"]:
+            pname = pr.get("pillar", "—")
+            pg = PILLAR_GUIDE.get(pname, {})
+            bg = pg.get("bottom", {})
+            tg = pg.get("top", {})
+            st.markdown(f"#### {pname} — Bot {_fmt(pr.get('bot_score'), '.1f')} ({pr.get('bot_wt', '—')}) | Top {_fmt(pr.get('top_score'), '.1f')} ({pr.get('top_wt', '—')})")
+            c1, c2 = st.columns(2)
+            with c1:
+                st.markdown(f"**TPC-Bottom ({pr.get('bot_wt', '—')} wt)**\n- **What it measures:** {bg.get('what', '—')}\n- **Why this weight:** {bg.get('weight_why', '—')}\n- **High vs. Low:** {bg.get('high_low', '—')}\n- **Blind spot:** {bg.get('blind_spot', '—')}")
+            with c2:
+                st.markdown(f"**TPC-Top ({pr.get('top_wt', '—')} wt)**\n- **What it measures:** {tg.get('what', '—')}\n- **Why this weight:** {tg.get('weight_why', '—')}\n- **High vs. Low:** {tg.get('high_low', '—')}\n- **Blind spot:** {tg.get('blind_spot', '—')}")
+
     st.subheader("TPC-Heat Top Movers (Top 5 Gainers & Bottom 5 Losers)")
     mv = heat["movers"]
     m1, m2 = st.columns(2)
@@ -376,6 +392,20 @@ with tab_pi:
         idf = idf[mask]
     st.dataframe(idf[["side", "pillar", "indicator", "tickers", "raw", "score", "status", "meaning"]], use_container_width=True, hide_index=True, height=520)
 
+    with st.expander(f"Indicator Deep-Dive Cards ({len(idf)} matching shown)", expanded=False):
+        for _, ir in idf.iterrows():
+            side = str(ir.get("side", ""))
+            name = str(ir.get("indicator", ""))
+            ig = INDICATOR_GUIDE.get((side, name), {})
+            st.markdown(
+                f"**{name}** · `{side}` · `{ir.get('pillar', '')}` · `{ir.get('tickers', '')}` · Score **{_fmt(ir.get('score'), '.1f')}** ({ir.get('status', 'No Data')})\n"
+                f"- **What it measures:** {ig.get('what', ir.get('meaning', '—'))}\n"
+                f"- **Why it was chosen:** {ig.get('why', '—')}\n"
+                f"- **How to read High vs. Low:** {ig.get('high_low', '—')}\n"
+                f"- **Blind spot / limitation:** {ig.get('blind_spot', '—')}"
+            )
+            st.divider()
+
 # ------------------------------------------------------------------ TAB 4: FULL GUIDE
 with tab_gu:
     st.subheader("How to Use the Interactive Charts")
@@ -396,9 +426,20 @@ with tab_gu:
     st.markdown("### Real-World Historical Examples")
     for title, desc in REAL_EXAMPLES:
         st.markdown(f"- **{title}:** {desc}")
-    st.markdown("### The 6 Pillars (P1–P6)")
+    st.markdown("### The 6 Pillars (P1–P6) — 4-Part Guide")
     for row in core["pillar_rows"]:
-        st.markdown(f"- **{row['pillar']}** (Bottom weight {row['bot_wt']}, Top weight {row['top_wt']}): {row['description']}")
+        pname = row.get("pillar", "—")
+        pg = PILLAR_GUIDE.get(pname, {})
+        bg = pg.get("bottom", {})
+        tg = pg.get("top", {})
+        with st.expander(f"{pname} (Bottom {row.get('bot_wt', '—')}, Top {row.get('top_wt', '—')})", expanded=False):
+            c1, c2 = st.columns(2)
+            with c1:
+                st.markdown(f"**TPC-Bottom**\n- **What it measures:** {bg.get('what', '—')}\n- **Why this weight:** {bg.get('weight_why', '—')}\n- **High vs. Low:** {bg.get('high_low', '—')}\n- **Blind spot:** {bg.get('blind_spot', '—')}")
+            with c2:
+                st.markdown(f"**TPC-Top**\n- **What it measures:** {tg.get('what', '—')}\n- **Why this weight:** {tg.get('weight_why', '—')}\n- **High vs. Low:** {tg.get('high_low', '—')}\n- **Blind spot:** {tg.get('blind_spot', '—')}")
+    st.markdown("### How to Review & Upgrade Indicators Safely")
+    st.warning(REVIEW_CADENCE_NOTE)
     st.markdown("### Honest Limitations & Refresh Behavior")
     for lim in LIMITATIONS:
         st.markdown(f"- {lim}")
