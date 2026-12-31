@@ -10,10 +10,13 @@ on:
       - 'charts_ui.py'
       - 'guide_content.py'
       - 'indicator_core.py'
+      - 'pattern_examples.py'
       - 'tpc_heat.py'
   schedule:
-    # Runs weekdays at 22:00 UTC (5:00 PM EST in winter / 6:00 PM EDT in summer)
-    - cron: '0 22 * * 1-5'
+    # Fast first try: 1:17 PM PST / 4:17 PM EST (2:17 PM PDT / 5:17 PM EDT in summer)
+    - cron: '17 21 * * 1-5'
+    # Reliable backup after ETFs finish: 2:37 PM PST / 5:37 PM EST (3:37 PM PDT / 6:37 PM EDT)
+    - cron: '37 22 * * 1-5'
 
 permissions:
   contents: read
@@ -22,7 +25,7 @@ permissions:
 
 concurrency:
   group: "pages"
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-and-deploy:
