@@ -30,6 +30,7 @@ from guide_content import (
     TOP_BANDS,
     WHAT_TO_WATCH,
     build_daily_briefing,
+    build_data_health_report,
     build_trigger_checklist,
 )
 from indicator_core import compute_tpc_core
@@ -191,6 +192,13 @@ with h2:
 
 core, heat = load_all(st.session_state.rc)
 brief = build_daily_briefing(core, heat)
+health = build_data_health_report(core, heat)
+dh_pill_bg = {"ok": "#dcfce7;color:#166534;border:1px solid #bbf7d0", "warn": "#fef3c7;color:#92400e;border:1px solid #fde68a", "bad": "#fee2e2;color:#991b1b;border:1px solid #fecaca"}.get(health["overall_level"], "#fef3c7;color:#92400e")
+dh_pill_txt = (
+    f"Data Health: {health['overall_status']}"
+    if health["issue_count"] == 0
+    else f"Data Health: {health['overall_status']} ({health['issue_count']} {'item' if health['issue_count'] == 1 else 'items'})"
+)
 checklist = build_trigger_checklist(core, heat)
 
 st.markdown(
@@ -198,18 +206,21 @@ st.markdown(
     <b>Data Freshness:</b> Latest Market Close: <b>{core['latest_date']}</b> (S&amp;P 500 <b>{_fmt(core.get('latest_spx'), ',.2f')}</b>, {_fmt(core.get('latest_spx_chg'), '+.2f', '%')}) &nbsp;·&nbsp;
     Fetched: <b>{core['fetched_at_et']}</b> ({core['fetched_at_utc']}) &nbsp;·&nbsp;
     Active Pillars: <b>{core['latest_active']} / 6</b> &nbsp;·&nbsp;
-    Basket Mode: <b>{heat['mode'].upper()}</b> ({heat['hh_count']} vs {heat['def_count']})<br>
+    Basket Mode: <b>{heat['mode'].upper()}</b> ({heat['hh_count']} vs {heat['def_count']})
+    &nbsp;<span style="display:inline-block;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700;background:{dh_pill_bg};">{dh_pill_txt}</span><br>
     <span style="color:#475569;font-size:12px;">In <b>TPC-Local</b>, clicking <i>Refresh Latest Data</i> clears the 15-min cache and re-fetches live from Yahoo Finance. In <b>TPC-Web (GitHub Pages)</b>, refreshing Chrome shows the latest scheduled post-close build (or click Run workflow in GitHub Actions).</span>
     </div>""",
     unsafe_allow_html=True,
 )
 
-tab_ov, tab_ch, tab_pi, tab_gu, tab_st = st.tabs([
+dh_tab_label = f"Data Health ({health['issue_count']})" if health["issue_count"] > 0 else "Data Health"
+tab_ov, tab_ch, tab_pi, tab_gu, tab_st, tab_dh = st.tabs([
     "Overview",
     "Charts",
     "Pillars & Indicators",
     "Full Guide & How to Interpret",
     "Settings (Edit 40/40 Lists)",
+    dh_tab_label,
 ])
 
 # ------------------------------------------------------------------ TAB 1: OVERVIEW
@@ -568,3 +579,36 @@ with tab_st:
         except Exception as exc:
             st.session_state.settings_msg = ("error", f"Auto screener failed: {exc}")
             st.rerun()
+
+# ------------------------------------------------------------------ TAB 6: DATA HEALTH
+with tab_dh:
+    st.subheader("Today's Data Health Summary")
+    if health["overall_level"] == "ok":
+        st.success(f"**{health['overall_status']}** — {health['summary']}")
+    elif health["overall_level"] == "warn":
+        st.warning(f"**{health['overall_status']}** — {health['summary']}")
+    else:
+        st.error(f"**{health['overall_status']}** — {health['summary']}")
+
+    st.subheader(f"Plain-English Issue & Recovery Notes ({health['issue_count']})")
+    st.caption("100% deterministic checks — zero API keys or AI guessing. Every note explains what happened, which indicators are affected, how to interpret it, and what to do.")
+    if health["issues"]:
+        for iss in health["issues"]:
+            with st.container(border=True):
+                st.markdown(f"**[{iss['badge']}] {iss['title']}**")
+                c1, c2 = st.columns(2)
+                with c1:
+                    st.markdown(f"**What Happened:** {iss['what_happened']}")
+                    st.markdown(f"**How to Interpret It:** {iss['interpret']}")
+                with c2:
+                    st.markdown(f"**How It Affects the Indicator:** {iss['affects']}")
+                    st.markdown(f"**What to Do:** {iss['action']}")
+    else:
+        st.info("No missing, delayed, skipped, or fallback datapoints today. Every core ticker, all 6 pillars, and both TPC-Heat baskets loaded cleanly.")
+
+    st.subheader("Quick Data Coverage Checklist")
+    st.dataframe(
+        pd.DataFrame(health["checklist"])[["item", "coverage", "status", "note"]],
+        use_container_width=True,
+        hide_index=True,
+    )

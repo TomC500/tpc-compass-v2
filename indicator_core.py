@@ -187,6 +187,9 @@ def fetch_prices(start="2000-01-01", force_refresh=False):
     spx_ohlc_path = os.path.join(CACHE_DIR, "IDX_GSPC_ohlc.csv")
     spx_ohlc = None
     diag_lines = []
+    ticker_statuses = {}
+    core_failed = []
+    core_stale = []
 
     for t in TICKERS:
         cp = os.path.join(CACHE_DIR, f"{_safe_name(t)}.csv")
@@ -194,6 +197,7 @@ def fetch_prices(start="2000-01-01", force_refresh=False):
             smap[t] = pd.read_csv(cp, index_col=0, parse_dates=True)["Close"]
             if t == "^GSPC" and os.path.exists(spx_ohlc_path):
                 spx_ohlc = pd.read_csv(spx_ohlc_path, index_col=0, parse_dates=True)
+            ticker_statuses[t] = "CACHE"
             diag_lines.append(f"  {t:8s} CACHE   rows={len(smap[t]):5d}  last={smap[t].index[-1].date()}")
             continue
 
@@ -204,6 +208,7 @@ def fetch_prices(start="2000-01-01", force_refresh=False):
             if t == "^GSPC" and ohlc is not None:
                 ohlc.to_csv(spx_ohlc_path)
                 spx_ohlc = ohlc
+            ticker_statuses[t] = "OK"
             diag_lines.append(f"  {t:8s} OK      rows={len(s):5d}  last={s.index[-1].date()}")
             continue
 
@@ -211,8 +216,12 @@ def fetch_prices(start="2000-01-01", force_refresh=False):
             smap[t] = pd.read_csv(cp, index_col=0, parse_dates=True)["Close"]
             if t == "^GSPC" and os.path.exists(spx_ohlc_path):
                 spx_ohlc = pd.read_csv(spx_ohlc_path, index_col=0, parse_dates=True)
+            ticker_statuses[t] = "STALE"
+            core_stale.append(t)
             diag_lines.append(f"  {t:8s} STALE   rows={len(smap[t]):5d}  last={smap[t].index[-1].date()}")
         else:
+            ticker_statuses[t] = "MISSING"
+            core_failed.append(t)
             diag_lines.append(f"  {t:8s} MISSING")
 
     if "^GSPC" not in smap:
@@ -225,6 +234,9 @@ def fetch_prices(start="2000-01-01", force_refresh=False):
     # latest trading day inside multi-year downloads while publishing the finalized official
     # regular-market Close inside a 1-day [d, d+1) query (matching regularMarketPrice).
     backfilled_notes = []
+    fallback_date = None
+    fallback_filled = []
+    fallback_failed = []
     if len(C) > 5:
         baseline_non_na = int(C.iloc[-20:-1].notna().sum(axis=1).median())
         min_required = max(1, baseline_non_na - 1)
@@ -266,7 +278,11 @@ def fetch_prices(start="2000-01-01", force_refresh=False):
                                 smap[t] = smap[t][~smap[t].index.duplicated(keep="last")]
                                 cp = os.path.join(CACHE_DIR, f"{_safe_name(t)}.csv")
                                 smap[t].to_frame("Close").to_csv(cp)
+                                ticker_statuses[t] = "FALLBACK_1D"
+                                fallback_filled.append(t)
                                 filled_count += 1
+                fallback_date = d_str
+                fallback_failed = [t for t in missing_last if t not in fallback_filled]
                 if filled_count > 0:
                     backfilled_notes.append(f"{d_str}: filled {filled_count}/{len(missing_last)} ETF closes via 1-day yfinance query")
             except Exception as exc:
@@ -275,11 +291,14 @@ def fetch_prices(start="2000-01-01", force_refresh=False):
     # Trim any trailing partial date where Yahoo Finance has published index closes
     # (^GSPC/^VIX/^TNX) before ETF closes (SPY/HYG/SPDRs/DBC/etc. return Close=NaN).
     trimmed_dates = []
+    trimmed_missing = {}
     if len(C) > 5:
         baseline_non_na = int(C.iloc[-20:-1].notna().sum(axis=1).median())
         min_required = max(1, baseline_non_na - 1)
         while len(C) > 1 and int(C.iloc[-1].notna().sum()) < min_required:
-            trimmed_dates.append(str(C.index[-1].date()))
+            t_dt = str(C.index[-1].date())
+            trimmed_dates.append(t_dt)
+            trimmed_missing[t_dt] = [t for t in C.columns if pd.isna(C.iloc[-1][t])]
             C = C.iloc[:-1]
 
     print(f"[TPC-Core] Ticker fetch summary ({len(smap)}/{len(TICKERS)} loaded, pandas={pd.__version__}, yfinance={yf.__version__}):")
@@ -294,7 +313,21 @@ def fetch_prices(start="2000-01-01", force_refresh=False):
             f"with {int(C.iloc[-1].notna().sum())}/{len(C.columns)} tickers populated."
         )
 
+    prev_dh = cached_meta.get("data_health", {}) if isinstance(cached_meta.get("data_health"), dict) else {}
     if need_dl or not cached_meta.get("fetched_at_utc"):
+        data_health = {
+            "core_requested": len(TICKERS),
+            "core_loaded": [t for t in TICKERS if t in smap],
+            "core_failed": core_failed,
+            "core_stale": core_stale,
+            "fallback_date": fallback_date,
+            "fallback_filled": fallback_filled,
+            "fallback_failed": fallback_failed,
+            "trimmed_dates": trimmed_dates,
+            "trimmed_missing": trimmed_missing,
+            "aligned_date": str(C.index[-1].date()),
+            "ticker_statuses": ticker_statuses,
+        }
         fetched_utc, fetched_et = _now_stamps()
         meta = {
             "fetched_epoch": datetime.now(timezone.utc).timestamp(),
@@ -302,12 +335,26 @@ def fetch_prices(start="2000-01-01", force_refresh=False):
             "fetched_at_et": fetched_et,
             "last_market_date": str(C.index[-1].date()),
             "rows": int(len(C)),
+            "data_health": data_health,
         }
         json.dump(meta, open(meta_path, "w", encoding="utf-8"), indent=2)
     else:
-        meta = cached_meta
+        meta = dict(cached_meta)
         meta["last_market_date"] = str(C.index[-1].date())
         meta["rows"] = int(len(C))
+        meta["data_health"] = {
+            "core_requested": len(TICKERS),
+            "core_loaded": [t for t in TICKERS if t in smap],
+            "core_failed": core_failed,
+            "core_stale": core_stale,
+            "fallback_date": prev_dh.get("fallback_date") if prev_dh.get("aligned_date") == str(C.index[-1].date()) else fallback_date,
+            "fallback_filled": prev_dh.get("fallback_filled", []) if prev_dh.get("aligned_date") == str(C.index[-1].date()) else fallback_filled,
+            "fallback_failed": prev_dh.get("fallback_failed", []) if prev_dh.get("aligned_date") == str(C.index[-1].date()) else fallback_failed,
+            "trimmed_dates": trimmed_dates or prev_dh.get("trimmed_dates", []),
+            "trimmed_missing": trimmed_missing or prev_dh.get("trimmed_missing", {}),
+            "aligned_date": str(C.index[-1].date()),
+            "ticker_statuses": ticker_statuses,
+        }
 
     if spx_ohlc is not None:
         spx_ohlc = spx_ohlc.reindex(C.index).ffill()
@@ -611,6 +658,23 @@ def compute_tpc_core(force_refresh=False) -> dict:
         "pillar_rows": pillar_rows,
         "indicator_rows": indicator_rows,
         "recent_alerts": recent_alerts,
+        "data_health": {
+            **(meta.get("data_health", {}) if isinstance(meta.get("data_health"), dict) else {}),
+            "aligned_date": str(dt.date()),
+            "active_pillars": int(df["Active_Pillars"].iloc[-1]),
+            "total_pillars": 6,
+            "pillar_status": [
+                {
+                    "key": pr["key"],
+                    "pillar": pr["pillar"],
+                    "bot_active": pr["bot_score"] is not None,
+                    "top_active": pr["top_score"] is not None,
+                    "bot_wt": pr["bot_wt"],
+                    "top_wt": pr["top_wt"],
+                }
+                for pr in pillar_rows
+            ],
+        },
     }
 
 

@@ -31,6 +31,7 @@ from guide_content import (
     TOP_BANDS,
     WHAT_TO_WATCH,
     build_daily_briefing,
+    build_data_health_report,
     build_trigger_checklist,
 )
 from indicator_core import compute_tpc_core
@@ -122,6 +123,41 @@ def build_index_html(out_path=None, force_refresh=False):
     core = compute_tpc_core(force_refresh=force_refresh)
     heat = compute_tpc_heat(force_refresh=force_refresh)
     brief = build_daily_briefing(core, heat)
+    health = build_data_health_report(core, heat)
+    dh_cls = {"ok": "dh-ok", "warn": "dh-warn", "bad": "dh-bad"}.get(health["overall_level"], "dh-warn")
+    dh_pill_txt = (
+        f"Data Health: {health['overall_status']}"
+        if health["issue_count"] == 0
+        else f"Data Health: {health['overall_status']} ({health['issue_count']} {'item' if health['issue_count'] == 1 else 'items'})"
+    )
+    dh_chk_rows = "".join(
+        f"<tr><td><b>{htmllib.escape(r['item'])}</b></td>"
+        f"<td class='num'><b>{htmllib.escape(r['coverage'])}</b></td>"
+        f"<td><span class='badge {'b-green' if r['level']=='ok' else ('b-amber' if r['level']=='warn' else 'b-red')}'>{htmllib.escape(r['status'])}</span></td>"
+        f"<td>{htmllib.escape(r['note'])}</td></tr>"
+        for r in health["checklist"]
+    )
+    if health["issues"]:
+        dh_issue_cards = "".join(
+            f"<div class='dh-card dh-sev-{htmllib.escape(iss['severity'])}'>"
+            f"<div class='dh-head'><span class='badge {'b-green' if iss['severity']=='ok' else ('b-blue' if iss['severity']=='info' else ('b-amber' if iss['severity']=='warn' else 'b-red'))}'>{htmllib.escape(iss['badge'])}</span>"
+            f"<h3>{htmllib.escape(iss['title'])}</h3></div>"
+            f"<div class='dh-grid'>"
+            f"<div><div class='dh-lbl'>What Happened</div><div class='dh-txt'>{htmllib.escape(iss['what_happened'])}</div></div>"
+            f"<div><div class='dh-lbl'>How It Affects the Indicator</div><div class='dh-txt'>{htmllib.escape(iss['affects'])}</div></div>"
+            f"<div><div class='dh-lbl'>How to Interpret It</div><div class='dh-txt'>{htmllib.escape(iss['interpret'])}</div></div>"
+            f"<div><div class='dh-lbl'>What to Do</div><div class='dh-txt'>{htmllib.escape(iss['action'])}</div></div>"
+            f"</div></div>"
+            for iss in health["issues"]
+        )
+    else:
+        dh_issue_cards = (
+            "<div class='dh-card dh-sev-ok'>"
+            "<div class='dh-head'><span class='badge b-green'>All Clear</span>"
+            "<h3>No missing, delayed, skipped, or fallback datapoints today</h3></div>"
+            "<p class='muted' style='margin:0'>Every core market ticker, all 6 pillars, and both TPC-Heat stock baskets loaded cleanly for the latest close.</p>"
+            "</div>"
+        )
     checklist = build_trigger_checklist(core, heat)
     chart_payload = prepare_chart_payload(core, heat)
     pattern_examples = generate_pattern_examples(core["df"])
@@ -361,6 +397,26 @@ h3{{margin:0 0 8px;font-size:15px}}
 .brief-beat .bb-txt{{font-size:13.2px;color:#1e293b;line-height:1.48}}
 .brief-beat.bb-caution{{background:#fffbeb;border-color:#fde68a}}
 .brief-beat.bb-caution .bb-lbl{{color:#92400e}}
+.dh-pill{{display:inline-flex;align-items:center;gap:6px;border:1px solid transparent;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer;vertical-align:middle;margin-left:6px;transition:filter .15s}}
+.dh-pill:hover{{filter:brightness(0.95)}}
+.dh-pill.dh-ok{{background:#dcfce7;color:#166534;border-color:#bbf7d0}}
+.dh-pill.dh-warn{{background:#fef3c7;color:#92400e;border-color:#fde68a}}
+.dh-pill.dh-bad{{background:#fee2e2;color:#991b1b;border-color:#fecaca}}
+.dh-summary{{border-radius:14px;padding:16px 18px;margin-bottom:14px;border:1px solid #cbd5e1}}
+.dh-summary.dh-ok{{background:#f0fdf4;border-color:#86efac}}
+.dh-summary.dh-warn{{background:#fffbeb;border-color:#fcd34d}}
+.dh-summary.dh-bad{{background:#fef2f2;border-color:#fca5a5}}
+.dh-card{{background:#fff;border:1px solid #e2e8f0;border-left:4px solid #64748b;border-radius:12px;padding:14px 16px;margin-bottom:12px}}
+.dh-card.dh-sev-ok{{border-left-color:#16a34a;background:#f0fdf4}}
+.dh-card.dh-sev-info{{border-left-color:#2563eb}}
+.dh-card.dh-sev-warn{{border-left-color:#d97706;background:#fffbeb}}
+.dh-card.dh-sev-bad{{border-left-color:#dc2626;background:#fef2f2}}
+.dh-head{{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}}
+.dh-head h3{{margin:0;font-size:15.5px;color:#0f172a}}
+.dh-grid{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+@media(max-width:760px){{.dh-grid{{grid-template-columns:1fr}}}}
+.dh-lbl{{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#475569;margin-bottom:3px}}
+.dh-txt{{font-size:13.2px;color:#1e293b;line-height:1.48}}
 .kpis{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}}
 .speeds{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}}
 @media(max-width:920px){{.kpis{{grid-template-columns:repeat(2,1fr)}}.speeds{{grid-template-columns:1fr}}}}
@@ -442,7 +498,8 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
     <b>Data Freshness:</b> Latest Market Close: <b>{core['latest_date']}</b> (S&amp;P 500 <b>{_fmt(core.get('latest_spx'), ',.2f')}</b>, {_fmt(core.get('latest_spx_chg'), '+.2f', '%')}) &nbsp;·&nbsp;
     Fetched: <b>{core['fetched_at_et']}</b> ({built_utc}) &nbsp;·&nbsp;
     Active Pillars: <b>{core['latest_active']} / 6</b> &nbsp;·&nbsp;
-    Basket Mode: <b>{htmllib.escape(cur_mode.upper())}</b> ({heat['hh_count']} vs {heat['def_count']})<br>
+    Basket Mode: <b>{htmllib.escape(cur_mode.upper())}</b> ({heat['hh_count']} vs {heat['def_count']})
+    <button type="button" class="dh-pill {dh_cls}" id="dhBannerPill" title="Open the Data Health tab for details">{htmllib.escape(dh_pill_txt)}</button><br>
     <span class="muted">TPC-Web (GitHub Pages) shows the latest scheduled build (weekdays ~5:00 PM EST / 6:00 PM EDT). Reloading Chrome pulls the newest deployed build; to update immediately, click <b>Run workflow</b> under GitHub Actions. (In TPC-Local, click <b>Refresh Latest Data</b> to fetch live from Yahoo Finance.)</span>
   </div>
 
@@ -452,6 +509,7 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
     <button type="button" class="tab-btn" data-tab="pi">Pillars &amp; Indicators</button>
     <button type="button" class="tab-btn" data-tab="gu">Full Guide &amp; How to Interpret</button>
     <button type="button" class="tab-btn" data-tab="st">Settings (Edit 40/40 Lists)</button>
+    <button type="button" class="tab-btn" data-tab="dh">Data Health{' (' + str(health['issue_count']) + ')' if health['issue_count'] > 0 else ''}</button>
   </div>
 
   <!-- TAB 1: OVERVIEW -->
@@ -734,6 +792,33 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
       </div>
     </div>
   </section>
+
+  <!-- TAB 6: DATA HEALTH -->
+  <section class="panel" id="tab-dh">
+    <div class="dh-summary {dh_cls}">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+        <span class="badge {'b-green' if health['overall_level']=='ok' else ('b-amber' if health['overall_level']=='warn' else 'b-red')}">{htmllib.escape(health['overall_status'])}</span>
+        <b style="font-size:16px;color:#0f172a">Today&#x27;s Data Health Summary</b>
+      </div>
+      <p style="margin:0;font-size:14px;color:#1e293b;line-height:1.5">{htmllib.escape(health['summary'])}</p>
+    </div>
+
+    <div class="card">
+      <h2>Plain-English Issue &amp; Recovery Notes ({health['issue_count']})</h2>
+      <p class="muted" style="margin:-4px 0 12px">100% deterministic checks — zero API keys or AI guessing. Every note explains what happened, which indicators are affected, how to interpret it, and what to do.</p>
+      {dh_issue_cards}
+    </div>
+
+    <div class="card">
+      <h2>Quick Data Coverage Checklist</h2>
+      <div class="tbl-scroll">
+        <table>
+          <thead><tr><th>Check</th><th class="num">Coverage</th><th>Status</th><th>Notes</th></tr></thead>
+          <tbody>{dh_chk_rows}</tbody>
+        </table>
+      </div>
+    </div>
+  </section>
 </div>
 
 <div class="pat-modal" id="patModal" role="dialog" aria-modal="true" aria-labelledby="patModalTitle">
@@ -755,6 +840,13 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
 <script>
 (function() {{
   const btns = document.querySelectorAll(".tab-btn");
+  const dhBannerPill = document.getElementById("dhBannerPill");
+  if (dhBannerPill) {{
+    dhBannerPill.addEventListener("click", () => {{
+      const targetBtn = document.querySelector('.tab-btn[data-tab="dh"]');
+      if (targetBtn) targetBtn.click();
+    }});
+  }}
   const panels = document.querySelectorAll(".panel");
   btns.forEach(btn => {{
     btn.addEventListener("click", () => {{

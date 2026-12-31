@@ -637,3 +637,320 @@ CHART_PATTERN_GUIDES = {
         ("Alternating green/red chop", "Rapid back-and-forth bars with small height usually signal directionless rotation rather than institutional flight to safety."),
     ],
 }
+
+
+TICKER_IMPACT_MAP: dict[str, dict[str, str]] = {
+    "^GSPC": {
+        "pillars": "All 6 pillars (master calendar & S&P 500 price chart)",
+        "indicators": "Benchmark index used to align dates, candlesticks, and forward returns across all 32 signals",
+        "role": "S&P 500 benchmark",
+    },
+    "SPY": {
+        "pillars": "P2 Vol (24% Bot / 13% Top) & P5 Breadth (17% Bot / 16% Top)",
+        "indicators": "Realized market swings and small-cap leadership (IWM vs. SPY)",
+        "role": "S&P 500 ETF",
+    },
+    "QQQ": {
+        "pillars": "Equity context (cross-check for tech/growth leadership)",
+        "indicators": "Reference benchmark alongside S&P 500",
+        "role": "Nasdaq-100 ETF",
+    },
+    "HYG": {
+        "pillars": "P1 Credit (19% Bot / 13% Top)",
+        "indicators": "High-yield corporate bond stress vs. safe Treasuries (HYG/IEF) and credit spreads (HYG/LQD)",
+        "role": "High-yield corporate bonds",
+    },
+    "LQD": {
+        "pillars": "P1 Credit (19% Bot / 13% Top)",
+        "indicators": "Investment-grade corporate bond stress vs. high-yield (HYG/LQD) and Treasuries (LQD/IEF)",
+        "role": "Investment-grade corporate bonds",
+    },
+    "IEF": {
+        "pillars": "P1 Credit (19% Bot / 13% Top)",
+        "indicators": "Safe Treasury anchor used to measure corporate credit stress (HYG/IEF, LQD/IEF)",
+        "role": "7–10 year US Treasuries",
+    },
+    "^VIX": {
+        "pillars": "P2 Vol (24% Bot / 13% Top)",
+        "indicators": "Short-term fear index level, spikes, and fear-curve inversion (^VIX/^VIX3M)",
+        "role": "30-day volatility index",
+    },
+    "^VIX3M": {
+        "pillars": "P2 Vol (24% Bot / 13% Top)",
+        "indicators": "3-month fear curve comparison (^VIX/^VIX3M) showing whether panic is acute",
+        "role": "3-month volatility index",
+    },
+    "^TNX": {
+        "pillars": "P4 Rates (8% Bot / 22% Top)",
+        "indicators": "10-year Treasury yield jumps, trend, and rate-shock signals",
+        "role": "10-year Treasury yield",
+    },
+    "TLT": {
+        "pillars": "P4 Rates (8% Bot / 22% Top)",
+        "indicators": "Long-term Treasury bond drawdowns and bond-market turbulence",
+        "role": "20+ year US Treasuries",
+    },
+    "IWM": {
+        "pillars": "P5 Breadth (17% Bot / 16% Top)",
+        "indicators": "Small-cap vs. large-cap leadership (IWM/SPY) showing whether rallies are broad",
+        "role": "Russell 2000 small-caps",
+    },
+    "UUP": {
+        "pillars": "P6 Cross (4% Bot / 22% Top)",
+        "indicators": "US Dollar strength/tightening pressure across global markets",
+        "role": "US Dollar Index ETF",
+    },
+    "DBC": {
+        "pillars": "P6 Cross (4% Bot / 22% Top)",
+        "indicators": "Broad commodities trend and inflation-shock pressure",
+        "role": "Commodities basket ETF",
+    },
+    "EEM": {
+        "pillars": "P6 Cross (4% Bot / 22% Top)",
+        "indicators": "Emerging-market global risk appetite vs. US stocks",
+        "role": "Emerging markets ETF",
+    },
+    "GLD": {
+        "pillars": "P6 Cross (4% Bot / 22% Top)",
+        "indicators": "Gold safe-haven demand and defensive macro hedging",
+        "role": "Gold ETF",
+    },
+}
+for _sec in ["XLK", "XLF", "XLE", "XLV", "XLI", "XLY", "XLP", "XLU", "XLB"]:
+    _extra = " and defensive rotation (XLU/XLK)" if _sec in ("XLU", "XLK") else ""
+    TICKER_IMPACT_MAP[_sec] = {
+        "pillars": "P3 Corr (28% Bot / 15% Top) & P5 Breadth (17% Bot / 16% Top)",
+        "indicators": f"9-sector correlation/dispersion in P3 Corr, % of sectors above their 50-day average in P5 Breadth{_extra}",
+        "role": f"US sector ETF ({_sec})",
+    }
+
+
+def build_data_health_report(core: dict, heat: dict) -> dict:
+    """Deterministic plain-English Data Health & Warnings report (zero API key)."""
+    dh = core.get("data_health") if isinstance(core.get("data_health"), dict) else {}
+    core_req = int(dh.get("core_requested", 24) or 24)
+    core_loaded_list = dh.get("core_loaded") or []
+    core_loaded = len(core_loaded_list) if core_loaded_list else core_req
+    core_failed = list(dh.get("core_failed") or [])
+    core_stale = list(dh.get("core_stale") or [])
+    fallback_date = dh.get("fallback_date")
+    fallback_filled = list(dh.get("fallback_filled") or [])
+    fallback_failed = list(dh.get("fallback_failed") or [])
+    trimmed_dates = list(dh.get("trimmed_dates") or [])
+    trimmed_missing = dh.get("trimmed_missing") if isinstance(dh.get("trimmed_missing"), dict) else {}
+    aligned_date = str(dh.get("aligned_date") or core.get("latest_date") or "Unknown")
+
+    active_pillars = int(core.get("latest_active", dh.get("active_pillars", 6)) or 0)
+    total_pillars = int(dh.get("total_pillars", 6) or 6)
+    pillar_status = dh.get("pillar_status") or []
+
+    hh_loaded = int(heat.get("hh_count", 0) or 0)
+    hh_req = int(heat.get("hh_requested", hh_loaded + len(heat.get("missing_hh") or [])) or hh_loaded)
+    def_loaded = int(heat.get("def_count", 0) or 0)
+    def_req = int(heat.get("def_requested", def_loaded + len(heat.get("missing_def") or [])) or def_loaded)
+    missing_hh = list(heat.get("missing_hh") or [])
+    missing_def = list(heat.get("missing_def") or [])
+
+    issues: list[dict] = []
+    has_degraded = False
+    has_minor = False
+
+    # 1. Completely missing / failed core tickers
+    for t in core_failed:
+        has_degraded = True
+        info = TICKER_IMPACT_MAP.get(t, {"pillars": "Core engine", "indicators": "Multiple market signals", "role": t})
+        issues.append({
+            "severity": "bad",
+            "badge": "Missing Core Ticker",
+            "title": f"{t} ({info['role']}) could not be loaded",
+            "what_happened": f"Yahoo Finance returned no usable price history for {t} (download failed or empty) during this refresh.",
+            "affects": (
+                f"Affects {info['pillars']} — specifically {info['indicators']}. "
+                "The remaining signals inside that pillar are averaged equally, and if an entire pillar goes blank, "
+                "the dashboard automatically rescales the remaining active pillars to 100%."
+            ),
+            "interpret": (
+                f"Treat readings involving {info['pillars']} with extra caution today. "
+                "Because a key market input is missing, the headline score may shift slightly when it returns."
+            ),
+            "action": "Wait for the next scheduled update, or click Run workflow (GitHub Actions) / Refresh Latest Data (TPC-Local) to retry.",
+        })
+
+    # 2. Stale cache core tickers
+    for t in core_stale:
+        has_degraded = True
+        info = TICKER_IMPACT_MAP.get(t, {"pillars": "Core engine", "indicators": "Multiple market signals", "role": t})
+        issues.append({
+            "severity": "warn",
+            "badge": "Stale Core Cache",
+            "title": f"{t} ({info['role']}) fell back to older cached prices",
+            "what_happened": f"The live download for {t} failed, so the dashboard kept the previously saved local copy instead of leaving it blank.",
+            "affects": f"Affects {info['pillars']} ({info['indicators']}). Today's reading mixes fresh prices for other tickers with older cached data for {t}.",
+            "interpret": "Read today's score as approximate until this ticker refreshes with the latest market close.",
+            "action": "Re-run the refresh later once Yahoo Finance responds normally.",
+        })
+
+    # 3. Inactive / dropped pillars
+    inactive_pillars = [
+        ps for ps in pillar_status
+        if (not ps.get("bot_active", True)) or (not ps.get("top_active", True))
+    ]
+    if active_pillars < total_pillars or inactive_pillars:
+        has_degraded = True
+        names = ", ".join(ps.get("pillar", "?") for ps in inactive_pillars) or f"{total_pillars - active_pillars} pillar(s)"
+        issues.append({
+            "severity": "bad",
+            "badge": "Dropped Pillar",
+            "title": f"Only {active_pillars} of {total_pillars} pillars are active today ({names})",
+            "what_happened": f"One or more required tickers were unavailable or lacked enough history to calculate {names}.",
+            "affects": (
+                "Both TPC-Bottom and TPC-Top automatically rescale the remaining active pillars so their weights still add up to 100%, "
+                "which slightly increases the influence of the remaining pillars."
+            ),
+            "interpret": "Treat today's score as degraded / less complete than a normal 6/6 reading until the missing pillar returns.",
+            "action": "Check the missing ticker card(s) above and re-run the dashboard refresh once Yahoo Finance restores data.",
+        })
+
+    # 4. Trimmed trailing session date(s)
+    if trimmed_dates:
+        has_degraded = True
+        for td in trimmed_dates:
+            miss_list = trimmed_missing.get(td) or fallback_failed
+            miss_str = ", ".join(miss_list[:10]) + ("…" if len(miss_list) > 10 else "")
+            if not miss_str:
+                miss_str = "multiple ETFs"
+            issues.append({
+                "severity": "warn",
+                "badge": "Session Rolled Back",
+                "title": f"Incomplete {td} session trimmed — showing {aligned_date} close",
+                "what_happened": (
+                    f"Yahoo Finance had posted index data for {td}, but ETF closes ({miss_str}) were still blank "
+                    "even after the targeted 1-day fallback retry."
+                ),
+                "affects": (
+                    f"All 6 pillars and TPC-Bottom / TPC-Top / TPC-Matrix rolled back cleanly to {aligned_date} "
+                    "so you never see a broken 4/6 pillar score or fake zero/blank reading."
+                ),
+                "interpret": f"Today's dashboard is showing yesterday's complete close ({aligned_date}), not the newest session ({td}).",
+                "action": "Check back after the next scheduled post-close update (or click Run workflow in GitHub Actions) once Yahoo finishes publishing ETF closes.",
+            })
+
+    # 5. 1-day yfinance fallback recovered exact closes
+    if fallback_filled:
+        has_minor = True
+        ff_str = ", ".join(fallback_filled[:12]) + (f" (+{len(fallback_filled) - 12} more)" if len(fallback_filled) > 12 else "")
+        fb_dt = fallback_date or aligned_date
+        issues.append({
+            "severity": "info",
+            "badge": "Recovered Automatically",
+            "title": f"1-day fallback recovered {len(fallback_filled)} ETF close(s) for {fb_dt}",
+            "what_happened": (
+                f"Yahoo Finance returned blank latest-day rows inside its multi-year download for {len(fallback_filled)} ETF(s) "
+                f"({ff_str}), so the dashboard automatically ran a targeted 1-day query for {fb_dt}."
+            ),
+            "affects": (
+                "No negative impact on accuracy. The 1-day query returned Yahoo's official finalized regular-market close "
+                "(matching 4:00 PM ET prices) so all 6 pillars and 32 signals stayed fully up to date."
+            ),
+            "interpret": "Safe to read normally — TPC-Bottom, TPC-Top, TPC-Matrix, and charts reflect the complete session.",
+            "action": "Nothing needed. This automatic fallback keeps the dashboard current whenever Yahoo lags on bulk history.",
+        })
+
+    # 6. Missing / skipped basket stocks (High-Heat or Defensive)
+    for label, miss_list, loaded_n, req_n in [
+        ("High-Heat", missing_hh, hh_loaded, hh_req),
+        ("Defensive", missing_def, def_loaded, def_req),
+    ]:
+        if miss_list:
+            has_minor = True
+            ms = ", ".join(miss_list)
+            issues.append({
+                "severity": "info",
+                "badge": "Basket Ticker Skipped",
+                "title": f"{len(miss_list)} {label} basket stock(s) skipped: {ms}",
+                "what_happened": f"Yahoo Finance could not load usable price data for {ms} (commonly caused by a delisting, merger, or ticker rename such as SQ → XYZ).",
+                "affects": (
+                    f"Only the TPC-Heat {label} basket is affected ({loaded_n} of {req_n} stocks loaded). "
+                    "Returns and breadth are averaged equally across the remaining active stocks. "
+                    "Core TPC-Bottom, TPC-Top, and TPC-Matrix scores are 100% unaffected."
+                ),
+                "interpret": f"Safe to read normally — the {label} basket is just slightly smaller (1/{req_n} less diversified per skipped ticker).",
+                "action": f"Optional: open Settings (or edit baskets.json) and swap out {ms} for an active ticker.",
+            })
+
+    if has_degraded:
+        overall_status = "Heads Up / Degraded"
+        overall_level = "bad"
+        summary = (
+            "One or more core market feeds are missing, stale, or rolled back to a prior close. "
+            "Review the cards below before acting on today's headline readings."
+        )
+    elif has_minor:
+        overall_status = "Minor Note"
+        overall_level = "warn"
+        summary = (
+            "Today's core TPC-Bottom, TPC-Top, TPC-Matrix, and TPC-Heat readings are safe to read normally. "
+            "Only minor automatic recoveries or skipped basket tickers occurred (listed below)."
+        )
+    else:
+        overall_status = "All Clear"
+        overall_level = "ok"
+        summary = (
+            "All 24 core market tickers, all 6 pillars, and both TPC-Heat stock baskets loaded cleanly "
+            f"for the {aligned_date} close with no fallbacks or skipped symbols."
+        )
+
+    checklist = [
+        {
+            "item": "Core Market Tickers",
+            "coverage": f"{core_loaded} / {core_req}",
+            "status": "All Clear" if not core_failed and not core_stale else "Heads Up",
+            "level": "ok" if not core_failed and not core_stale else "bad",
+            "note": "All benchmark, bond, volatility, sector, and macro ETFs loaded." if not core_failed and not core_stale else f"Missing/stale: {', '.join(core_failed + core_stale)}",
+        },
+        {
+            "item": "Active Pillars (P1–P6)",
+            "coverage": f"{active_pillars} / {total_pillars}",
+            "status": "All Clear" if active_pillars >= total_pillars else "Degraded",
+            "level": "ok" if active_pillars >= total_pillars else "bad",
+            "note": "Full 6-pillar weighting active on both TPC-Bottom and TPC-Top." if active_pillars >= total_pillars else "Weights auto-rescaled across remaining active pillars.",
+        },
+        {
+            "item": "High-Heat Basket (TPC-Heat)",
+            "coverage": f"{hh_loaded} / {hh_req}",
+            "status": "All Clear" if not missing_hh else "Minor Note",
+            "level": "ok" if not missing_hh else "warn",
+            "note": "Full basket loaded." if not missing_hh else f"Skipped: {', '.join(missing_hh)}",
+        },
+        {
+            "item": "Defensive Basket (TPC-Heat)",
+            "coverage": f"{def_loaded} / {def_req}",
+            "status": "All Clear" if not missing_def else "Minor Note",
+            "level": "ok" if not missing_def else "warn",
+            "note": "Full basket loaded." if not missing_def else f"Skipped: {', '.join(missing_def)}",
+        },
+        {
+            "item": "Latest Complete Session",
+            "coverage": aligned_date,
+            "status": "Rolled Back" if trimmed_dates else ("1-Day Fallback OK" if fallback_filled else "All Clear"),
+            "level": "bad" if trimmed_dates else ("warn" if fallback_filled else "ok"),
+            "note": (
+                f"Trimmed incomplete date(s): {', '.join(trimmed_dates)}"
+                if trimmed_dates
+                else (
+                    f"Exact closes recovered automatically for {len(fallback_filled)} ETF(s)."
+                    if fallback_filled
+                    else "Complete post-close session with no fallback needed."
+                )
+            ),
+        },
+    ]
+
+    return {
+        "overall_status": overall_status,
+        "overall_level": overall_level,
+        "summary": summary,
+        "issue_count": len(issues),
+        "issues": issues,
+        "checklist": checklist,
+    }
