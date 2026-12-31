@@ -221,6 +221,57 @@ def fetch_prices(start="2000-01-01", force_refresh=False):
     idx = smap["^GSPC"].index
     C = pd.DataFrame({t: s.reindex(idx) for t, s in smap.items()}, index=idx)
 
+    # Targeted single-day fallback: Yahoo Finance often returns Close=NaN for ETFs on the
+    # latest trading day inside multi-year downloads while publishing the finalized official
+    # regular-market Close inside a 1-day [d, d+1) query (matching regularMarketPrice).
+    backfilled_notes = []
+    if len(C) > 5:
+        baseline_non_na = int(C.iloc[-20:-1].notna().sum(axis=1).median())
+        min_required = max(1, baseline_non_na - 1)
+        last_dt = C.index[-1]
+        missing_last = [t for t in C.columns if pd.isna(C.loc[last_dt, t])]
+        if missing_last and int(C.loc[last_dt].notna().sum()) < min_required:
+            d_str = last_dt.strftime("%Y-%m-%d")
+            d_next_str = (last_dt + timedelta(days=1)).strftime("%Y-%m-%d")
+            try:
+                raw_1d = yf.download(
+                    missing_last,
+                    start=d_str,
+                    end=d_next_str,
+                    auto_adjust=True,
+                    prepost=False,
+                    progress=False,
+                    threads=True,
+                )
+                filled_count = 0
+                if raw_1d is not None and not raw_1d.empty:
+                    for t in missing_last:
+                        s1d = None
+                        if isinstance(raw_1d.columns, pd.MultiIndex):
+                            if "Close" in raw_1d.columns.get_level_values(0) and t in raw_1d.columns.get_level_values(1):
+                                s1d = raw_1d.xs("Close", axis=1, level=0)[t]
+                            elif t in raw_1d.columns.get_level_values(0) and "Close" in raw_1d.columns.get_level_values(1):
+                                s1d = raw_1d.xs(t, axis=1, level=0)["Close"]
+                        elif "Close" in raw_1d.columns and len(missing_last) == 1:
+                            s1d = raw_1d["Close"]
+                        if s1d is None or len(s1d) == 0:
+                            continue
+                        s1d = pd.to_numeric(s1d, errors="coerce").dropna()
+                        s1d.index = pd.to_datetime(s1d.index).tz_localize(None)
+                        if last_dt in s1d.index:
+                            val = float(s1d.loc[last_dt])
+                            if np.isfinite(val) and val > 0:
+                                C.loc[last_dt, t] = val
+                                smap[t] = pd.concat([smap[t], pd.Series([val], index=[last_dt])]).sort_index()
+                                smap[t] = smap[t][~smap[t].index.duplicated(keep="last")]
+                                cp = os.path.join(CACHE_DIR, f"{_safe_name(t)}.csv")
+                                smap[t].to_frame("Close").to_csv(cp)
+                                filled_count += 1
+                if filled_count > 0:
+                    backfilled_notes.append(f"{d_str}: filled {filled_count}/{len(missing_last)} ETF closes via 1-day yfinance query")
+            except Exception as exc:
+                backfilled_notes.append(f"{d_str}: 1-day fallback skipped ({exc})")
+
     # Trim any trailing partial date where Yahoo Finance has published index closes
     # (^GSPC/^VIX/^TNX) before ETF closes (SPY/HYG/SPDRs/DBC/etc. return Close=NaN).
     trimmed_dates = []
@@ -234,6 +285,8 @@ def fetch_prices(start="2000-01-01", force_refresh=False):
     print(f"[TPC-Core] Ticker fetch summary ({len(smap)}/{len(TICKERS)} loaded, pandas={pd.__version__}, yfinance={yf.__version__}):")
     for line in diag_lines:
         print(line)
+    for note in backfilled_notes:
+        print(f"[TPC-Core] NOTE: Single-day fallback {note}.")
     if trimmed_dates:
         print(
             f"[TPC-Core] NOTE: Trimmed incomplete trailing date(s) {trimmed_dates} "
