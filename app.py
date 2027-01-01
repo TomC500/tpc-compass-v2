@@ -208,7 +208,7 @@ st.markdown(
     Active Pillars: <b>{core['latest_active']} / 6</b> &nbsp;·&nbsp;
     Basket Mode: <b>{heat['mode'].upper()}</b> ({heat['hh_count']} vs {heat['def_count']})
     &nbsp;<span style="display:inline-block;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700;background:{dh_pill_bg};">{dh_pill_txt}</span><br>
-    <span style="color:#475569;font-size:12px;">In <b>TPC-Local</b>, clicking <i>Refresh Latest Data</i> clears the 15-min cache and re-fetches live from Yahoo Finance. In <b>TPC-Web (GitHub Pages)</b>, refreshing Chrome shows the latest scheduled post-close build (or click Run workflow in GitHub Actions).</span>
+    <span style="color:#475569;font-size:12px;">In <b>TPC-Local</b>, clicking <i>Refresh Latest Data</i> clears the 15-min cache and re-fetches live from Yahoo Finance. In <b>TPC-Web (GitHub Pages)</b>, refreshing Chrome shows the latest scheduled build (weekdays at 2:17 PM PCT and 3:37 PM PCT; 4:17/5:37 PM EST in winter, 5:17/6:37 PM EDT in summer) — or click Run workflow in GitHub Actions.</span>
     </div>""",
     unsafe_allow_html=True,
 )
@@ -258,7 +258,7 @@ with tab_ov:
               <div class="tpc-val">{_fmt(bval, '.1f')} {delta_pill(bdlt)}</div>
               <span class="tpc-badge {badge_cls(core['latest_bottom_status'])}">{core['latest_bottom_status']}</span>
               <div class="tpc-bar"><div style="width:{_clamp_pct(bval):.1f}%;background:{bar_color('bottom',bval)};"></div></div>
-              <div class="tpc-sub">Prior: <b>{_fmt(bprev, '.1f')}</b> · Trigger &ge; 75</div>
+              <div class="tpc-sub">Prior: <b>{_fmt(bprev, '.1f')}</b> · Trigger &ge; 75<br>Higher = stronger rebound setup</div>
             </div>""",
             unsafe_allow_html=True,
         )
@@ -272,7 +272,7 @@ with tab_ov:
               <div class="tpc-val">{_fmt(tval, '.1f')} {delta_pill(tdlt)}</div>
               <span class="tpc-badge {badge_cls(core['latest_top_status'])}">{core['latest_top_status']}</span>
               <div class="tpc-bar"><div style="width:{_clamp_pct(tval):.1f}%;background:{bar_color('top',tval)};"></div></div>
-              <div class="tpc-sub">Prior: <b>{_fmt(tprev, '.1f')}</b> · Trigger &ge; 70</div>
+              <div class="tpc-sub">Prior: <b>{_fmt(tprev, '.1f')}</b> · Trigger &ge; 70<br>Higher = more fragility / caution</div>
             </div>""",
             unsafe_allow_html=True,
         )
@@ -292,9 +292,9 @@ with tab_ov:
             f"""<div class="tpc-card">
               <div class="tpc-lbl">TPC-Heat ({heat['hh_count']} vs {heat['def_count']})</div>
               <div class="tpc-val-sm">{hs}</div>
-              <span class="tpc-badge {badge_cls(hs)}">Risk-Off {_fmt(heat.get('risk_off_pct'), '.1f')}/100</span>
+              <span class="tpc-badge {badge_cls(hs)}" title="Where today's HH/Def ratio level sits vs. the past 2 years — not the 3-month pullback">2Y Ratio Rank: {_fmt(heat.get('risk_off_pct'), '.1f')}/100</span>
               <div class="tpc-bar"><div style="width:{_clamp_pct(heat.get('risk_off_pct')):.1f}%;background:#0284c7;"></div></div>
-              <div class="tpc-sub">High-Heat Drop (3M): <b>{_fmt(heat.get('hh_dd63'), '.1f', '%')}</b> · HH/Def Drop (3M): <b>{_fmt(heat.get('ratio_dd63'), '.1f', '%')}</b></div>
+              <div class="tpc-sub">3M Drop: HH <b>{_fmt(heat.get('hh_dd63'), '.1f', '%')}</b> · HH/Def <b>{_fmt(heat.get('ratio_dd63'), '.1f', '%')}</b><br>Rank compares today's ratio level vs. past 2 yrs</div>
             </div>""",
             unsafe_allow_html=True,
         )
@@ -365,6 +365,10 @@ with tab_ov:
                 f'<b>{qname}</b>{tag}<div style="font-size:12px;color:#475569;margin-top:4px;">{qrule}<br>{qhist}</div></div>'
             )
         st.markdown(f'<div class="mat-grid">{"".join(cells_html)}</div>', unsafe_allow_html=True)
+        st.caption("**Note:** The Matrix only flips at the official trigger lines (Bottom ≥ 75, Top ≥ 70). Scores in **Watch** (70–74.9) or **Caution** (65–69.9) stay inside Neutral / Trend as an early heads-up.")
+        st.markdown("#### What to Watch Next")
+        for w in WHAT_TO_WATCH:
+            st.markdown(f"- {w}")
     with right:
         st.caption("**Fwd 21d / 63d:** How the S&P 500 actually moved 1 and 3 months later.")
         st.dataframe(pd.DataFrame(core["recent_alerts"]), use_container_width=True, hide_index=True, height=280)
@@ -408,6 +412,7 @@ with tab_pi:
     p_df = pd.DataFrame(core["pillar_rows"])
     st.dataframe(p_df[["pillar", "bot_wt", "bot_score", "bot_delta", "bot_status", "top_wt", "top_score", "top_delta", "top_status", "description"]], use_container_width=True, hide_index=True)
 
+    st.caption("Displayed % weights are rounded to the nearest whole number (TPC-Top exact weights total 1.001 and auto-normalize to 100%).")
     with st.expander("Pillar Deep-Dives: What It Measures / Why Weighted / High vs. Low / Blind Spot", expanded=False):
         for pr in core["pillar_rows"]:
             pname = pr.get("pillar", "—")
@@ -527,6 +532,7 @@ with tab_gu:
 # ------------------------------------------------------------------ TAB 5: SETTINGS
 with tab_st:
     st.subheader("Edit High-Heat & Defensive Stock Lists")
+    st.caption("Saves directly to local `baskets.json` with `mode: manual` so monthly auto-rebalancing will not overwrite your lists.")
     st.markdown(
         f"Current mode: **`{heat.get('mode', 'auto')}`** · Market close: **`{heat['as_of']}`** · "
         f"Last basket edit: **`{heat.get('updated_at', heat['as_of'])}`** · No Gemini API key required."

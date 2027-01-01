@@ -84,7 +84,7 @@ PATTERNS = [
         "end": "2009-04-15",
         "short_desc": "2008 Financial Crisis · Both elevated (36d >=55) before final low",
         "takeaway": (
-            "During deep solvency crises like 2008, both lines stay elevated together and B75 triggers "
+            "During deep bank-crisis slides like 2008, both lines stay elevated together and B75 triggers "
             "can fire months before the final trough. Keep sizing conservative until volatility actually subsides."
         ),
         "mode": "both_high",

@@ -58,13 +58,64 @@ def build_verdict(core: dict, heat: dict) -> tuple[str, str]:
     return head, f"{s1} {s2}"
 
 
+PILLAR_PLAIN_GLOSS = {
+    "P1_Credit": "corporate bond stress",
+    "P2_Vol": "stock market fear (volatility)",
+    "P3_Corr": "sectors moving together in lockstep",
+    "P4_Rates": "bond yield & Treasury swings",
+    "P5_Breadth": "how many sectors are weakening",
+    "P6_Cross": "global macro proxies (dollar, gold, commodities, EM)",
+}
+
 def build_daily_briefing(core: dict, heat: dict) -> dict:
-    """Redesigned 4-beat Plain-English Daily Briefing (zero API key, regime-aware, no KPI echoing)."""
-    mat = core["matrix_name"]
-    hsig = heat["signal_name"]
-    prows = core["pillar_rows"]
-    lead_bot = max(prows, key=lambda r: r["bot_score"] if r["bot_score"] is not None else -1)
-    lead_top = max(prows, key=lambda r: r["top_score"] if r["top_score"] is not None else -1)
+    """Redesigned 4-beat Plain-English Daily Briefing (zero API key, pre-trigger aware)."""
+    mat = core.get("matrix_name", "Neutral / Trend")
+    hsig = heat.get("signal_name", "")
+    prows = core.get("pillar_rows") or []
+
+    b_score = core.get("latest_bottom")
+    t_score = core.get("latest_top")
+    spx_chg = core.get("latest_spx_chg")
+    b_val = float(b_score) if b_score is not None else 0.0
+    t_val = float(t_score) if t_score is not None else 0.0
+    chg_val = float(spx_chg) if spx_chg is not None else 0.0
+
+    def _p_gloss(row):
+        return PILLAR_PLAIN_GLOSS.get(row.get("key", ""), row.get("pillar", "market stress"))
+
+    def _p_fmt(row, side):
+        sc = row.get("bot_score") if side == "bot" else row.get("top_score")
+        st = row.get("bot_status") if side == "bot" else row.get("top_status")
+        d = row.get("bot_delta") if side == "bot" else row.get("top_delta")
+        sc_s = f"{float(sc):.1f}" if sc is not None else "—"
+        d_s = f", {float(d):+.1f} today" if d is not None else ""
+        return f"{_p_gloss(row)} ({row.get('pillar', '—')}, {sc_s} {st}{d_s})"
+
+    lead_bot = max(prows, key=lambda r: r["bot_score"] if r.get("bot_score") is not None else -1) if prows else {"key": "", "pillar": "—", "bot_score": None, "bot_status": "—", "bot_delta": None}
+    lead_top = max(prows, key=lambda r: r["top_score"] if r.get("top_score") is not None else -1) if prows else {"key": "", "pillar": "—", "top_score": None, "top_status": "—", "top_delta": None}
+
+    big_movers_bot = [
+        r for r in prows
+        if r.get("key") != lead_bot.get("key")
+        and r.get("bot_delta") is not None
+        and abs(float(r["bot_delta"])) >= 8.0
+    ]
+    big_movers_bot.sort(key=lambda r: abs(float(r["bot_delta"])), reverse=True)
+    mover_note = ""
+    if big_movers_bot:
+        m = big_movers_bot[0]
+        verb = "jumped" if float(m["bot_delta"]) > 0 else "dropped"
+        sc_m = f"{float(m['bot_score']):.1f}" if m.get("bot_score") is not None else "—"
+        extra = ""
+        if len(big_movers_bot) >= 2:
+            m2 = big_movers_bot[1]
+            v2 = "jumped" if float(m2["bot_delta"]) > 0 else "dropped"
+            sc_m2 = f"{float(m2['bot_score']):.1f}" if m2.get("bot_score") is not None else "—"
+            extra = f" and {_p_gloss(m2)} ({m2['pillar']}) {v2} {float(m2['bot_delta']):+.1f} to {sc_m2}"
+        mover_note = f" Big shift: {_p_gloss(m)} ({m['pillar']}) {verb} {float(m['bot_delta']):+.1f} to {sc_m}{extra}."
+
+    bot_desc = _p_fmt(lead_bot, "bot")
+    top_desc = _p_fmt(lead_top, "top")
 
     hs_lower = (hsig or "").lower()
     if "relief bounce" in hs_lower:
@@ -73,7 +124,7 @@ def build_daily_briefing(core: dict, heat: dict) -> dict:
     elif "confirmed rotation" in hs_lower:
         heat_story = "active money rotating out of High-Heat stocks and into safer defensive names"
         heat_caution = "Avoid chasing beaten-down high-beta bounces while safe sectors keep outperforming."
-    elif "broad liquidation" in hs_lower:
+    elif ("broad liquidation" in hs_lower) or ("broad selloff" in hs_lower):
         heat_story = "both High-Heat and safer stocks falling hard together (broad market selling)"
         heat_caution = "Avoid knee-jerk all-in or panic-sell decisions while everything is moving down in lockstep."
     elif "early rollover" in hs_lower:
@@ -86,35 +137,66 @@ def build_daily_briefing(core: dict, heat: dict) -> dict:
         heat_story = "mixed, tug-of-war action between High-Heat and safer defensive stocks"
         heat_caution = "Avoid over-reading a single choppy day between growth and defensive stocks."
 
+    bot_watch = 70.0 <= b_val < 75.0
+    top_caution = 65.0 <= t_val < 70.0
+
     if mat == "Rebound Zone":
         headline = "Broad panic selling is firing — rebound watch is officially active."
         happening = (
-            f"The broad market is under heavy stress led by {lead_bot['pillar']}, while pre-drop warning pressure remains contained. "
-            f"Beneath the surface, High-Heat vs. safe stocks show {heat_story}."
+            f"Rebound pressure is elevated, led by {bot_desc}, while pre-drop fragility remains below trigger (top driver: {top_desc})."
+            f"{mover_note} Beneath the surface, High-Heat vs. safe stocks show {heat_story}."
         )
         posture = "Favor gradual, staged buying or patient rebalancing rather than trying to nail one exact bottom day."
         caution = "Remember 2008: rebound alarms can fire months early during deep bank-crisis slides. Never go all-in on the very first spike."
     elif mat == "Fragile / Caution":
         headline = "Underlying cracks are building — time for caution, not chasing."
         happening = (
-            f"Warning pressure is elevated (led by {lead_top['pillar']}) even though broad panic hasn't arrived yet. "
-            f"Beneath the surface, High-Heat vs. safe stocks show {heat_story}."
+            f"Pre-drop fragility is elevated, led by {top_desc}, while broad panic remains contained (rebound driver: {bot_desc})."
+            f"{mover_note} Beneath the surface, High-Heat vs. safe stocks show {heat_story}."
         )
         posture = "Favor tighter risk controls, trimming stretched winners, and keeping spare cash ready instead of chasing breakouts."
         caution = "Top signals are noisier than bottom signals — markets can stay fragile for weeks before dropping, so adjust calmly rather than dumping everything."
     elif mat == "Conflicted":
         headline = "Rare tug-of-war: panic and fragility alarms are both ringing."
         happening = (
-            f"Stress signals ({lead_bot['pillar']}) and warning signals ({lead_top['pillar']}) are elevated at the same time — "
-            f"a choppy setup rarely seen since 2000. Beneath the surface, stocks show {heat_story}."
+            f"Rebound pressure ({bot_desc}) and pre-drop fragility ({top_desc}) are elevated at the same time — "
+            f"a choppy setup rarely seen since 2000.{mover_note} Beneath the surface, stocks show {heat_story}."
         )
         posture = "Keep position sizes smaller and stay disciplined until one side clearly fades."
         caution = "Avoid treating mixed, whipsawing signals as a clear green light in either direction."
+    elif bot_watch:
+        headline = "Stress is heating up — rebound watch is nearing the trigger line, though no official alarm has fired yet."
+        happening = (
+            f"TPC-Bottom is in Watch territory just under the 75 trigger: rebound pressure is led by {bot_desc}. "
+            f"On the fragility side, pre-drop caution is led by {top_desc}.{mover_note} "
+            f"Under the surface, High-Heat vs. safe stocks show {heat_story}."
+        )
+        posture = "Stay alert and review your buying checklist — prepare staged entries in case stress crosses 75, without jumping in early."
+        caution = heat_caution
+    elif top_caution:
+        headline = "Early cracks are showing — fragility watch is warming up, though no official caution alarm has fired yet."
+        happening = (
+            f"TPC-Top is in Caution territory just under the 70 trigger: pre-drop fragility is led by {top_desc}. "
+            f"On the rebound side, selling stress is led by {bot_desc}.{mover_note} "
+            f"Under the surface, High-Heat vs. safe stocks show {heat_story}."
+        )
+        posture = "Stay selective on new buys and check risk levels on stretched holdings while watching whether fragility crosses 70."
+        caution = heat_caution
+    elif chg_val <= -0.75:
+        headline = f"Red day on the index ({chg_val:+.2f}%) — stress is picking up, though neither official alarm has fired yet."
+        happening = (
+            f"Today's drop lifted selling pressure without crossing the 75 rebound or 70 fragility trigger: "
+            f"rebound pressure is led by {bot_desc}, and pre-drop fragility is led by {top_desc}.{mover_note} "
+            f"Under the surface, High-Heat vs. safe stocks show {heat_story}."
+        )
+        posture = "Stick with your normal plan for now — wait to see whether today's pullback builds into a real Watch/Trigger setup."
+        caution = heat_caution
     else:
         headline = "Calm index, choppy leadership — no urgent buy or sell alarm yet."
         happening = (
-            f"Neither the rebound alarm nor the fragility alarm is active right now, though {lead_bot['pillar']} shows pockets of stress "
-            f"and {lead_top['pillar']} leads the warning watch. Under the surface, High-Heat vs. safe stocks show {heat_story}."
+            f"Neither the rebound alarm (≥75) nor the fragility alarm (≥70) is active right now: "
+            f"rebound pressure is led by {bot_desc}, and pre-drop fragility is led by {top_desc}.{mover_note} "
+            f"Under the surface, High-Heat vs. safe stocks show {heat_story}."
         )
         posture = "Stick with your normal, steady plan. Watch for clear trend breaks before making major portfolio shifts."
         caution = heat_caution
@@ -188,7 +270,7 @@ PILLAR_GUIDE = {
             "what": "Watches whether corporate bonds — especially riskier high-yield 'junk' bonds (HYG) and investment-grade bonds (LQD) — are under heavy forced selling compared with safe US Treasuries (IEF) or stocks (SPY).",
             "weight_why": "19% weight (#3 of 6). In our saved 240-indicator test (pillars_summary.json), Credit's top 25 indicators averaged score 59.8, OOS IC +0.0892, OOS V-bottom AUC 0.696, and the highest V-bottom lift of any pillar at 4.18× (+1.84% avg 21d return, 67.7% hit rate).",
             "high_low": "High (75–100) means credit stress is stretched and starting to exhaust — historically strong rebound fuel. Low (0–40) means bond markets are calm with no panic heavy selloff.",
-            "blind_spot": "HYG didn't launch until April 2007 (LQD/IEF started Feb 2003). In slow banking/solvency crises like 2008, credit can stay deeply stressed for months before stocks finally bottom.",
+            "blind_spot": "HYG didn't launch until April 2007 (LQD/IEF started Feb 2003). In slow bank-crisis slides like 2008, credit can stay deeply stressed for months before stocks finally bottom.",
         },
         "top": {
             "what": "Checks for a quiet disagreement ('negative divergence') where the S&P 500 stays near recent highs while corporate bonds (HYG and LQD/IEF) quietly slip lower.",
@@ -275,7 +357,7 @@ INDICATOR_GUIDE = {
     # === TPC-BOTTOM (20) ===
     ("TPC-Bottom", "HYG / SPY 63d Z-score"): {
         "what": "Compares high-yield junk bonds (HYG) to stocks (SPY) over the past 3 months (63 trading days), standardized so extreme swings stand out.",
-        "why": "P1 #1 rank (P1_29, score 84.9): OOS 21d IC +0.1905, OOS AUC 0.8866, avg 21d +2.10%, hit 65.5%, 4.60× V-lift. Chosen over raw HYG/SPY momentum because the 63d z-score normalizes bond vs. stock volatility.",
+        "why": "P1 #1 rank (P1_29, score 84.9): OOS 21d IC +0.1905, OOS AUC 0.8866, avg 21d +2.10%, hit 65.5%, 4.60× V-lift. Chosen over raw HYG/SPY momentum because the 63d z-score (how extreme today is vs. its recent range) normalizes bond vs. stock volatility.",
         "high_low": "High (75–100) = junk bonds stopped falling faster than stocks (credit stabilizing). Low (0–30) = credit lagging stocks or normal bull trend.",
         "blind_spot": "HYG data begins May 2007 (pre-2007 falls back to other P1 indicators). Can stay elevated in choppy range-bound pullbacks.",
     },
@@ -312,7 +394,7 @@ INDICATOR_GUIDE = {
     ("TPC-Bottom", "VIX / VIX3M Ratio"): {
         "what": "Divides 30-day VIX by 3-month VIX (^VIX3M) to see if investors are panicking harder about 'right now' than 'next quarter'.",
         "why": "P2 #3 rank (P2_13, score 79.6): OOS 21d IC +0.1727, OOS AUC 0.8638, avg 21d +1.72%, hit 68.5%, 4.41× V-lift. Adds term-structure shape that raw VIX level misses.",
-        "high_low": "High (75–100, ratio > 1.0 = 'backwardation') = acute near-term panic typical of V-bottom troughs. Low (0–30) = normal upward-sloping fear curve.",
+        "high_low": "High (75–100, short-term fear above 3-month fear, ratio > 1.0) = acute near-term panic typical of V-bottom troughs. Low (0–30) = normal calm curve.",
         "blind_spot": "^VIX3M launched July 2006 (not active in 2000–mid-2006). Can briefly invert during event-specific scares like elections.",
     },
     ("TPC-Bottom", "SPY 21d Realized Vol"): {
@@ -322,15 +404,15 @@ INDICATOR_GUIDE = {
         "blind_spot": "Sensitive to a single outlier crash day dropping into or out of the 21-day window.",
     },
     ("TPC-Bottom", "Sector 21d Avg Correlation"): {
-        "what": "Calculates the average pairwise correlation across the 9 major SPDR US sector ETFs over the past month.",
+        "what": "Calculates the average pairwise correlation (how closely each sector pair moves together) across the 9 major SPDR US sector ETFs over the past month.",
         "why": "P3 #1 rank (P3_02, score 93.1 — #1 across ALL 240 indicators): OOS 21d IC +0.2639, OOS AUC 0.8163, avg 21d +3.23%, hit 78.4%, 3.77× V-lift. Duplicate PCA1 proxy (#2) was excluded as redundant.",
-        "high_low": "High (75–100) = all 9 sectors moving in lockstep ('macro selling everything'). Low (0–30) = healthy dispersion where sectors trade independently.",
+        "high_low": "High (75–100) = all 9 sectors moving in lockstep ('macro selling everything'). Low (0–30) = healthy dispersion (sectors trading independently).",
         "blind_spot": "Only covers 9 broad sectors; misses narrow meltdowns concentrated inside just 1–2 sectors like Tech.",
     },
     ("TPC-Bottom", "Sector 42d Avg Correlation"): {
         "what": "Same lockstep check across the 9 SPDR sectors, smoothed over a 2-month (42 trading day) window.",
         "why": "P3 #3 rank (P3_03, score 92.3): OOS 21d IC +0.2190, OOS AUC 0.7953, avg 21d +3.15%, hit 76.1%, 3.91× V-lift. Filters out brief 1-week correlation blips.",
-        "high_low": "High (75–100) = sustained broad liquidation over two months. Low (0–30) = calm stock-picking backdrop.",
+        "high_low": "High (75–100) = sustained Broad Selloff over two months. Low (0–30) = calm stock-picking backdrop.",
         "blind_spot": "Slower to turn down after a sharp V-bottom reversal begins.",
     },
     ("TPC-Bottom", "Corr × Vol Panic Product"): {
@@ -408,10 +490,10 @@ INDICATOR_GUIDE = {
         "blind_spot": "Weak standalone ≥-7% drop AUC (0.421) — works best as a confirming piece alongside Rates and Breadth.",
     },
     ("TPC-Top", "VIX3M / VIX Contango"): {
-        "what": "Divides 3-month VIX (^VIX3M) by 30-day VIX (^VIX) to spot steep 'contango' — times when short-term insurance is unusually cheap.",
+        "what": "Divides 3-month VIX (^VIX3M) by 30-day VIX (^VIX) to spot a steep normal calm curve — times when short-term insurance is unusually cheap.",
         "why": "Selected P2 TPC-Top indicator (score 35.3, two_sided_summary.json): OOS 63d IC +0.236, OOS ≥-7% drop AUC 0.452, 0.74× lift. Direct mirror of TPC-Bottom's term-structure signal.",
         "high_low": "High (70–100) = heavy short-term complacency vulnerable to sudden vol spikes. Low (0–30) = elevated near-term caution.",
-        "blind_spot": "^VIX3M launched Jul 2006. Steep contango is common during calm bull markets and rarely times the exact peak day.",
+        "blind_spot": "^VIX3M launched Jul 2006. A steep normal calm curve is common during calm bull markets and rarely times the exact peak day.",
     },
     ("TPC-Top", "Low VIX 126d Z-score"): {
         "what": "Checks whether VIX is unusually low relative to its past 6 months (126 trading days), flipped so quieter VIX scores higher.",
@@ -610,7 +692,7 @@ LIMITATIONS = [
     "Surprise outside shocks (like pandemics or wars) do not leave long chart footprints before hitting markets.",
     "Pre-2007 ticker history is phased in dynamically without backfilling: 4/6 pillars run from Oct 2000, LQD/IEF joins Feb 2003, EEM Oct 2003, GLD Nov 2004, DBC Feb 2006, ^VIX3M Jul 2006, and HYG Apr 2007.",
     "Legacy ticker SQ was renamed/delisted on Yahoo Finance and is skipped gracefully during auto-screening.",
-    "TPC-Local vs. TPC-Web: clicking Refresh in TPC-Local reloads live Yahoo Finance data. In TPC-Web (GitHub Pages), reloading Chrome shows the latest scheduled GitHub Actions build (weekdays ~5:00 PM EST / 6:00 PM EDT), or run it immediately in GitHub → Actions → Run workflow.",
+    "TPC-Local vs. TPC-Web: clicking Refresh in TPC-Local reloads live Yahoo Finance data. In TPC-Web (GitHub Pages), reloading Chrome shows the latest scheduled GitHub Actions build (weekdays at 2:17 PM PCT and 3:37 PM PCT (4:17/5:37 PM EST in winter, 5:17/6:37 PM EDT in summer)), or run it immediately in GitHub → Actions → Run workflow.",
     "Educational quantitative research tool only — not personalized financial or investment advice.",
 ]
 

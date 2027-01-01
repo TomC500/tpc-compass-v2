@@ -500,7 +500,7 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
     Active Pillars: <b>{core['latest_active']} / 6</b> &nbsp;·&nbsp;
     Basket Mode: <b>{htmllib.escape(cur_mode.upper())}</b> ({heat['hh_count']} vs {heat['def_count']})
     <button type="button" class="dh-pill {dh_cls}" id="dhBannerPill" title="Open the Data Health tab for details">{htmllib.escape(dh_pill_txt)}</button><br>
-    <span class="muted">TPC-Web (GitHub Pages) shows the latest scheduled build (weekdays ~5:00 PM EST / 6:00 PM EDT). Reloading Chrome pulls the newest deployed build; to update immediately, click <b>Run workflow</b> under GitHub Actions. (In TPC-Local, click <b>Refresh Latest Data</b> to fetch live from Yahoo Finance.)</span>
+    <span class="muted">TPC-Web (GitHub Pages) shows the latest scheduled build (weekdays at 2:17 PM PCT and 3:37 PM PCT; 4:17/5:37 PM EST in winter, 5:17/6:37 PM EDT in summer). Reloading Chrome pulls the newest deployed build; to update immediately, click <b>Run workflow</b> under GitHub Actions. (In TPC-Local, click <b>Refresh Latest Data</b> to fetch live from Yahoo Finance.)</span>
   </div>
 
   <div class="tabs" role="tablist">
@@ -539,14 +539,14 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
         <div class="val">{_fmt(bval, '.1f')} {_delta_pill(bdlt)}</div>
         <span class="badge {_badge_cls(core['latest_bottom_status'])}">{core['latest_bottom_status']}</span>
         <div class="bar"><div style="width:{_clamp_pct(bval):.1f}%;background:{_bar_color('bottom',bval)}"></div></div>
-        <div class="muted">Prior: <b>{_fmt(bprev, '.1f')}</b> · Trigger ≥ 75</div>
+        <div class="muted">Prior: <b>{_fmt(bprev, '.1f')}</b> · Trigger ≥ 75<br>Higher = stronger rebound setup</div>
       </div>
       <div class="kpi">
         <div class="lbl">TPC-Top (Fragility)</div>
         <div class="val">{_fmt(tval, '.1f')} {_delta_pill(tdlt)}</div>
         <span class="badge {_badge_cls(core['latest_top_status'])}">{core['latest_top_status']}</span>
         <div class="bar"><div style="width:{_clamp_pct(tval):.1f}%;background:{_bar_color('top',tval)}"></div></div>
-        <div class="muted">Prior: <b>{_fmt(tprev, '.1f')}</b> · Trigger ≥ 70</div>
+        <div class="muted">Prior: <b>{_fmt(tprev, '.1f')}</b> · Trigger ≥ 70<br>Higher = more fragility / caution</div>
       </div>
       <div class="kpi">
         <div class="lbl">2×2 Market Mood Matrix</div>
@@ -557,9 +557,9 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
       <div class="kpi">
         <div class="lbl">TPC-Heat ({heat['hh_count']} vs {heat['def_count']})</div>
         <div class="val-sm">{htmllib.escape(hs)}</div>
-        <span class="badge {_badge_cls(hs)}">Risk-Off {_fmt(heat.get('risk_off_pct'), '.1f')}/100</span>
+        <span class="badge {_badge_cls(hs)}" title="Where today's HH/Def ratio level sits vs. the past 2 years — not the 3-month pullback">2Y Ratio Rank: {_fmt(heat.get('risk_off_pct'), '.1f')}/100</span>
         <div class="bar"><div style="width:{_clamp_pct(heat.get('risk_off_pct')):.1f}%;background:#0284c7"></div></div>
-        <div class="muted">High-Heat Drop (3M): <b>{_fmt(heat.get('hh_dd63'), '.1f', '%')}</b> · HH/Def Drop (3M): <b>{_fmt(heat.get('ratio_dd63'), '.1f', '%')}</b></div>
+        <div class="muted">3M Drop: HH <b>{_fmt(heat.get('hh_dd63'), '.1f', '%')}</b> · HH/Def <b>{_fmt(heat.get('ratio_dd63'), '.1f', '%')}</b><br>Rank compares today's ratio level vs. past 2 yrs</div>
       </div>
     </div>
 
@@ -609,6 +609,7 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
       <div class="card">
         <h2>2×2 Market Mood Matrix</h2>
         <div class="mat-grid">{mat_cells}</div>
+        <p class="muted" style="margin:8px 0 0"><b>Note:</b> The Matrix only flips at the official trigger lines (Bottom ≥ 75, Top ≥ 70). Scores in <b>Watch</b> (70–74.9) or <b>Caution</b> (65–69.9) stay inside Neutral / Trend as an early heads-up.</p>
         <h3 style="margin-top:16px">What to Watch Next</h3>
         <ul>{watch_li}</ul>
       </div>
@@ -669,6 +670,7 @@ ul{{margin:6px 0 0;padding-left:18px}}li{{margin-bottom:6px}}
           <tbody>{p_rows}</tbody>
         </table>
       </div>
+      <p class="muted" style="margin:6px 0 0">Displayed % weights are rounded to the nearest whole number (TPC-Top exact weights total 1.001 and auto-normalize to 100%).</p>
       <h3 style="margin-top:16px">Pillar Deep-Dives (Click to Expand: What / Why Weighted / High vs. Low / Blind Spot)</h3>
       {pillar_deep_html}
     </div>

@@ -163,7 +163,7 @@ def charts_html_markup(hh_count: int, def_count: int) -> str:
   </div>
   <div class="tv-readout" id="ro-spx">Hover chart for OHLC readout…</div>
   <div class="tv-canvas" id="el-spx"></div>
-  <div class="tv-cap"><b>How to read:</b> Real OHLC candles (emerald up, red down). Optional <b>B75</b> green arrows mark days TPC-Bottom crossed &ge;75 (rebound/washout watch); <b>T70</b> amber arrows mark days TPC-Top crossed &ge;70 (fragility caution). Toggle <b>Log</b> for multi-year views so percentage moves look equal.</div>
+  <div class="tv-cap"><b>How to read:</b> Real OHLC candles (emerald up, red down). Optional <b>B75</b> green arrows mark days TPC-Bottom crossed &ge;75 (rebound/heavy selloff watch); <b>T70</b> amber arrows mark days TPC-Top crossed &ge;70 (fragility caution). Toggle <b>Log</b> for multi-year views so percentage moves look equal.</div>
 </div>
 
 <!-- CHART 2: TPC-BOTTOM & TPC-TOP -->
@@ -178,7 +178,7 @@ def charts_html_markup(hh_count: int, def_count: int) -> str:
   </div>
   <div class="tv-readout" id="ro-scores">Hover chart for Bottom / Top score readout…</div>
   <div class="tv-canvas short" id="el-scores"></div>
-  <div class="tv-cap"><b>How to read:</b> Green line = <b>TPC-Bottom</b> (panic/rebound exhaustion; trigger &ge;75, Extreme &ge;90). Amber line = <b>TPC-Top</b> (pre-drop fragility; caution &ge;70, Extreme &ge;85). Scores are causal 2-year rolling percentiles (not probabilities).</div>
+  <div class="tv-cap"><b>How to read:</b> Green line = <b>TPC-Bottom</b> (rebound setup — higher = more selling panic; trigger &ge;75, Extreme &ge;90). Amber line = <b>TPC-Top</b> (pre-drop fragility; caution &ge;70, Extreme &ge;85). Scores are causal 2-year rolling percentiles (not probabilities).</div>
 </div>
 
 <div class="tv-grid2">
@@ -194,7 +194,7 @@ def charts_html_markup(hh_count: int, def_count: int) -> str:
     </div>
     <div class="tv-readout" id="ro-heat">Hover chart for HH / Def values…</div>
     <div class="tv-canvas short" id="el-heat"></div>
-    <div class="tv-cap"><b>How to read:</b> Rebased to <b>100</b> at the selected range start. Red = High-Heat basket; Blue = Defensive basket. Red dropping while Blue holds/rises signals <i>Risk-Off Rotation</i>; both dropping together signals <i>Broad Liquidation</i>.</div>
+    <div class="tv-cap"><b>How to read:</b> Rebased to <b>100</b> at the selected range start. Red = High-Heat basket; Blue = Defensive basket. Red dropping while Blue holds/rises signals <i>Risk-Off Rotation</i>; both dropping together signals <i>Broad Selloff</i>.</div>
   </div>
 
   <!-- CHART 4: DAILY ROTATION SPREAD -->

@@ -338,7 +338,7 @@ def classify_regime_multi_horizon(
     """Multi-horizon TPC-Heat regime classifier so a single bounce never hides a deeper pullback."""
     if (hh_21d < -3.0 and def_21d < -2.0) or (hh_10d < -2.0 and def_10d < -1.5):
         return (
-            "Broad Liquidation",
+            "Broad Selloff",
             "Both High-Heat and Defensive falling sharply together (systemic V-bottom stress).",
         )
     if (hh_21d < 0 and def_21d >= 0) and (roc42 < 0 or hh_dd63 <= -5.0 or hh_10d < 0):
